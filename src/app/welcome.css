@@ -1,0 +1,111 @@
+.welcome {
+  --green:light-dark(#00854a,#a6afff);
+  --line:light-dark(#dae4eb,#343544);
+  --faint:light-dark(#d9f5e8,#303145);
+  --body:light-dark(#39435a,#d0d2e6);
+  --surface-home:light-dark(#fbfcfe,#232431);
+  min-height:100svh;
+  color:light-dark(#151925,#f1f1f7);
+  background:radial-gradient(ellipse at 29% 43%,light-dark(#effaf7,#22233e),transparent 51%),light-dark(#f6f9fb,#131420);
+  letter-spacing:-.015em;
+}
+.welcome header {border-bottom:1px solid var(--line);background:transparent}
+.welcome nav,.welcome main {width:min(92%,1240px);margin:auto}
+.welcome nav,.welcome .wordmark,.welcome .appearance,.welcome .actions,.welcome .item,.welcome .steps,.welcome .divider {display:flex;align-items:center}
+.welcome nav {min-height:54px;padding:0 2%;gap:clamp(16px,3vw,42px);font-weight:600;font-size:14px}
+.welcome .wordmark {margin-right:auto;gap:12px;font-size:23px;font-weight:700;letter-spacing:-.035em}
+.welcome .wordmark svg,.welcome .accent {color:var(--green)}
+.welcome button,.welcome select {cursor:pointer}
+.welcome button:disabled {opacity:.62;cursor:default}
+.welcome .appearance {position:relative;gap:7px;border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.welcome .appearance select {position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0}
+.welcome .appearance:focus-within {outline:2px solid var(--green)}
+.welcome .appearance svg:nth-child(2) {display:none}
+:root[data-theme=dark] .appearance svg:first-child {display:none}
+:root[data-theme=dark] .appearance svg:nth-child(2) {display:block}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) .welcome .appearance svg:first-child {display:none}
+  :root:not([data-theme=light]) .welcome .appearance svg:nth-child(2) {display:block}
+}
+.welcome .intro {display:grid;grid-template-columns:minmax(0,1fr) 40%;gap:5%;padding:clamp(26px,4vh,64px) 3%;align-items:center}
+.welcome .pitch {position:relative;isolation:isolate}
+.welcome .papers {width:28%;position:absolute;right:-3%;bottom:-7%;z-index:-1;color:light-dark(#40b882,#727594)}
+.welcome .tag {display:inline-block;background:var(--faint);color:var(--green);font-weight:600;font-size:15px;padding:3px 12px;border-radius:10px}
+.welcome h1 {font-size:clamp(36px,3.79vw,53px);line-height:1.04;letter-spacing:-.035em;font-weight:700;margin:20px 0 17px;color:light-dark(#222836,#ededf5)}
+.welcome .pitch p {max-width:26em;font-size:clamp(17px,1.63vw,22px);line-height:1.3;color:var(--body);margin-bottom:13px}
+.welcome strong {display:block;font-size:clamp(14px,1.3vw,17px);font-weight:600;max-width:80%}
+.welcome .actions {margin-top:26px;gap:clamp(15px,2.5vw,36px);flex-wrap:wrap}
+.welcome .primary {display:flex;align-items:center;justify-content:center;background:light-dark(#00834d,#5261c9);color:white;border-radius:8px;font-weight:600;padding:0 16px;min-height:36px;transition:filter .15s}
+.welcome .primary:hover {filter:brightness(.92)}
+.welcome .actions .primary {min-width:140px;min-height:41px}
+.welcome .accent {font-weight:600}
+.welcome .actions .accent,.welcome .accent:hover {text-decoration:underline;text-underline-offset:5px}
+.welcome .account {border:1px solid var(--line);border-radius:13px;padding:18px 9%;background:var(--surface-home);box-shadow:0 9px 22px #131b3310;font-size:14px}
+.welcome h2 {font-weight:700;font-size:clamp(23px,2.1vw,28px);line-height:1.2;letter-spacing:-.035em}
+.welcome .modes {display:flex;border-bottom:1px solid var(--line);margin:6px 0 12px}
+.welcome .modes button {padding:6px 6%;font-weight:600;border-bottom:3px solid transparent;color:var(--body)}
+.welcome .modes [aria-pressed=true] {border-color:var(--green);color:inherit}
+.welcome label {display:block;font-weight:600;margin:7px 0 3px}
+.welcome input {display:block;width:100%;background:light-dark(#f7f9fc,#1e1f2e);border:1px solid light-dark(#ced7e4,#545564);border-radius:7px;min-height:34px;font-size:13px;padding:5px 12px}
+.welcome input::placeholder {color:light-dark(#525d72,#bcbdd0)}
+.welcome .password {position:relative}
+.welcome .password input {padding-right:44px}
+.welcome .password button {position:absolute;right:0;top:0;height:100%;padding:0 11px;color:var(--body)}
+.welcome .account .primary {margin-top:16px;width:100%;font-size:15px}
+.welcome .divider {gap:18px;margin:11px 0 7px;font-weight:500}
+.welcome .divider::before,.welcome .divider::after {content:"";height:1px;background:var(--line);flex:1}
+.welcome .account .accent {display:block;margin:auto;font-size:15px}
+.welcome .account p {font-size:12px;color:var(--body);text-align:center;margin-top:3px}
+.welcome .account [role=alert] {color:light-dark(#ac2542,#ffbdc8);margin-top:10px}
+.welcome .account .local-copy {font-size:16px;text-align:left;margin:22px 0}
+.welcome .benefits {display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:18px 0}
+.welcome .item {gap:clamp(10px,1.3vw,20px);padding:5px 6%;flex:1}
+.welcome .benefits .item+.item {border-left:1px solid var(--line)}
+.welcome .item i {display:grid;place-items:center;color:var(--green);background:light-dark(#daf6e9,transparent);border-radius:10px;width:38px;height:38px;flex:none}
+.welcome .item svg {width:28px;height:28px;stroke-width:1.6}
+.welcome h3 {font-weight:600;font-size:clamp(14px,1.26vw,17px);line-height:1.25;letter-spacing:-.025em}
+.welcome .item p,.welcome footer {font-size:clamp(11px,.98vw,14px);color:var(--body);margin-top:3px;line-height:1.35}
+.welcome .how {padding:20px .6% 24px}
+.welcome .steps {gap:1.6%;margin-top:10px;color:var(--body)}
+.welcome .steps .item {color:light-dark(#171923,#f1f1f7);padding:10px 1.45%;border:1px solid light-dark(#d4e3e4,transparent);background:light-dark(#ffffff4d,transparent);border-radius:10px}
+.welcome .steps i {width:48px;height:43px;background:var(--faint)}
+.welcome footer {border-top:1px solid var(--line);text-align:center;padding:15px}
+@media(min-width:1051px) and (max-height:810px) {
+  .welcome nav {min-height:46px}
+  .welcome .intro {padding-block:25px}
+  .welcome .account {padding-block:16px;line-height:1.4}
+  .welcome .how {padding-block:18px 20px}
+  .welcome footer {margin:0;padding:12px}
+}
+@media(max-width:1050px) {
+  .welcome .wide-break,.welcome .papers {display:none}
+  .welcome .intro {padding-inline:1%;gap:4%;grid-template-columns:1fr 43%}
+  .welcome strong {max-width:none}
+  .welcome .account {padding:20px 6%}
+  .welcome .benefits {grid-template-columns:1fr 1fr;row-gap:15px}
+  .welcome .benefits .item:nth-child(3) {border:0}
+  .welcome .steps i {width:34px;height:36px}
+}
+@media(max-width:760px) {
+  .welcome nav {gap:14px;padding:0;font-size:13px}
+  .welcome nav a {display:flex;align-items:center}
+  .welcome .wordmark {font-size:18px;gap:6px}
+  .welcome .wordmark svg {width:24px}
+  .welcome .appearance {gap:1px;padding:5px}
+  .welcome .intro {display:flex;flex-direction:column;gap:28px;padding:34px 0 25px;align-items:stretch;max-width:510px;margin:auto}
+  .welcome h1 {font-size:clamp(32px,8.9vw,44px)}
+  .welcome .actions {font-size:15px;margin-top:20px}
+  .welcome .actions .primary {min-width:112px}
+  .welcome input {min-height:44px;font-size:16px}
+  .welcome .steps {flex-direction:column;align-items:stretch;gap:10px}
+  .welcome .steps>svg {display:none}
+  .welcome .steps .item {padding:12px 15px}
+  .welcome .item p {font-size:13px}
+}
+@media(max-width:540px) {
+  .welcome .benefits {grid-template-columns:1fr;gap:8px}
+  .welcome .benefits .item+.item {border:0}
+  .welcome .item {padding-inline:2%}
+  .welcome nav {gap:10px}
+  .welcome .tag {font-size:13px}
+}

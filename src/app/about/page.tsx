@@ -1,11 +1,13 @@
 "use client";
 
+import {useReclaim} from "@/components/ReclaimProvider";
 import React from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Lock, Scale, ShieldCheck } from "lucide-react";
 import { LEGAL_DISCLAIMER, UNVERIFIED_NOTES } from "@/engine/constants";
 
 export default function AboutPage() {
+  const {cloud,state}=useReclaim();
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Link
@@ -22,7 +24,7 @@ export default function AboutPage() {
           <h1 className="text-2xl font-bold text-[#0f172a]">About, Legal Basis &amp; Privacy</h1>
         </div>
         <p className="text-sm text-[#64748b]">
-          How Reclaim AI separates deterministic statutory rules from optional AI assistance.
+          How Reclaim AI separates deterministic statutory rules from local invoice reading.
         </p>
       </div>
 
@@ -36,7 +38,7 @@ export default function AboutPage() {
             <strong>Offline Deterministic Engine (<code>src/engine/</code>):</strong> Zero AI, DB, or network calls. Computes due dates, next FY end (31 March), Sec 16 compound interest (<code>BigInt</code> whole paise), Sec 43B(h) flags, stages (0–4), priority scores, rule-based action recommendations, CSV validation, and MSEFC Markdown summaries.
           </li>
           <li>
-            <strong>AI Assist Layer (Optional):</strong> Uses Gemini only to extract invoice text/fields from PDFs/images (held as <code>unconfirmed</code> behind a human Confirm Gate) and draft personalized emails using <code>{"{{placeholders}}"}</code> checked by a deterministic grounding guard.
+            <strong>Local tools.</strong> {cloud ? "You can send a document to Gemini for extraction. Online drafts use limited case signals to choose wording. Amounts come from verified records." : "Image reading and draft preparation run on this device."} Review extracted fields before confirming an invoice.
           </li>
           <li>
             <strong>No Auto-Send:</strong> Follow-up messages only open prefilled <code>mailto:</code> or <code>wa.me</code> links after you tick a review checkbox.
@@ -50,7 +52,8 @@ export default function AboutPage() {
           Privacy &amp; Data Handling
         </h2>
         <p className="text-sm text-[#475569]">
-          All workspace state lives strictly inside your browser&apos;s <code>localStorage</code> and can be wiped instantly with <strong>Reset Demo</strong>. Uploaded invoice files sent to the AI extractor route are forwarded to Google Gemini strictly for extraction and are not permanently stored by this app. Use <strong>synthetic data only</strong> during this demo.
+          {cloud ? "Firebase verifies your account. Supabase stores your personal records under your account. Earlier browser records stay separate. Online reply analysis is optional." : !state.isJudgeMode && "Local records stay in this browser profile. Clearing site data removes them."}{" "}
+          Try Demo uses separate synthetic records in this tab. Exit demo clears only those records.
         </p>
       </section>
 

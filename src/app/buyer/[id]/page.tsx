@@ -10,7 +10,6 @@ import {
   Check,
   Download,
   Loader2,
-  Lock,
   Mail,
   MessageSquare,
   Printer,
@@ -18,24 +17,26 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { LEGAL_DISCLAIMER } from "@/engine/constants";
 import { buildMsefcCaseMarkdown } from "@/engine/documents";
-import { formatDateDisplay, formatInrPaise } from "@/engine/format";
+import { formatDateDisplay, formatInrPaise, parseRupeesToPaise } from "@/engine/format";
+import { requestEmailDraft, type DraftClientResponse } from "@/lib/draft-client";
+import { destination } from "@/lib/handoff";
+import { buildDraftContext } from "@/lib/draft-context";
+import { availablePrincipal } from "@/engine/posting";
+import { todayIstIso } from "@/engine/dates";
+import { PaymentInputSchema } from "@/lib/schemas";
 import { ProvenanceBadge, StageBadge } from "@/components/ProvenanceBadge";
+import { InvoiceComparison, PolicyNote } from "@/components/PolicyComparison";
 import { useReclaim } from "@/components/ReclaimProvider";
+import { ReplyReview } from "@/components/ReplyReview";
+import { CaseEvidence, InvoiceScope, SourceRecord } from "@/components/CaseEvidence";
+import { BuyerTimeline } from "@/components/BuyerTimeline";
+import { BuyerMemoryCard } from "@/components/BuyerMemoryCard";
+import { buildBuyerMemory } from "@/engine/memory";
 import { uid } from "@/lib/store";
 
-interface DraftResponse {
-  source: "ai" | "fallback";
-  label: string;
-  subject: string;
-  body: string;
-  guard: {
-    passed: boolean;
-    checkedTokens: string[];
-    unverifiedTokens: string[];
-  };
-  model?: string;
-}
+type DraftResponse = DraftClientResponse;
 
 const FACTOR_COLORS: Record<string, string> = {
   outstanding: "bg-[#059669]",
@@ -50,10 +51,11 @@ export default function BuyerCasePage() {
   const buyerId = params?.id ?? "";
   const {
     hydrated,
+    saved, readOnly, ensureCurrent, recordFact, cloud,
     asOf,
     state,
     getCaseById,
-    confirmInvoice,
+    confirmInvoice, reviewHeld,
     deleteInvoice,
     addPayment,
     deletePayment,
@@ -61,20 +63,58 @@ export default function BuyerCasePage() {
   } = useReclaim();
 
   const buyerCase = useMemo(() => getCaseById(buyerId), [getCaseById, buyerId]);
+  const memory = useMemo(
+    () =>
+      buyerCase
+        ? buildBuyerMemory(buyerCase, state.historyEvents ?? [], state.facts ?? [], asOf)
+        : null,
+    [buyerCase, state.historyEvents, state.facts, asOf],
+  );
 
   // Payment form
   const [payInvoiceId, setPayInvoiceId] = useState("");
+  const { state: { isJudgeMode: demo } } = useReclaim();
+  const [reference, setReference] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [expired, setExpired] = useState(false);
+  const hasDraft = React.useRef(false);
+  const [receiptBefore, setReceiptBefore] = useState<{invoice:string; balance:number; at:string}>();
+  const [submittedId, setSubmittedId] = useState("");
   const [payAmount, setPayAmount] = useState("");
-  const [payDate, setPayDate] = useState(asOf);
+  const [enteredPayDate, setPayDate] = useState<string | null>(null);
+  const today = todayIstIso();
+  const maxPayDate = asOf < today ? asOf : today;
+  const payDate = enteredPayDate ?? maxPayDate;
   const [payError, setPayError] = useState<string | null>(null);
 
   // Personalized Email / WhatsApp drafter
   const [channel, setChannel] = useState<"email" | "whatsapp">("email");
   const [customNote, setCustomNote] = useState("");
   const [drafting, setDrafting] = useState(false);
-  const [draft, setDraft] = useState<DraftResponse | null>(null);
+  const context = JSON.stringify([
+    buyerCase, state.profile, channel, customNote, asOf,
+    (state.facts ?? []).filter(f => f.buyerId === buyerId && f.reply && f.review === "confirmed"),
+    state.payments.filter(payment => payment.buyerId === buyerId),
+  ]);
+  const [result, setResult] = useState<{ context: string; data: DraftResponse } | null>(null);
+  const draft = result?.context === context ? result.data : null;
+  const pending = React.useRef<AbortController | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftId,setDraftId]=useState("");
+  const [opened,setOpened]=useState(false);
+  const [sent,setSent]=useState(false);
   const [reviewed, setReviewed] = useState(false);
+  const approval=React.useRef(0);
+  React.useLayoutEffect(()=>()=>{approval.current++;},[context,reviewed,saved]);
+  React.useLayoutEffect(() => {
+    if (hasDraft.current) setExpired(true);
+    hasDraft.current = false;
+    setResult(null);
+    setReviewed(false);
+    setDrafting(false);
+    setDraftError(null);
+    return () => pending.current?.abort();
+  }, [context]);
 
   if (!hydrated) {
     return <div className="py-16 text-center text-sm text-[#64748b]">Loading case file…</div>;
@@ -94,112 +134,138 @@ export default function BuyerCasePage() {
     );
   }
 
-  const confirmedInvoices = buyerCase.invoices.filter((c) => c.invoice.status === "confirmed");
-  const defaultPayInvId = payInvoiceId || confirmedInvoices[0]?.invoice.id || "";
+  const confirmedInvoices = buyerCase.invoices.filter(c => c.invoice.status === "confirmed" &&
+    c.invoice.invoiceDate <= maxPayDate && availablePrincipal(c.invoice, state.payments) > 0);
+  const selected = confirmedInvoices.find(c => c.invoice.id === payInvoiceId) ?? confirmedInvoices[0];
+  const defaultPayInvId = selected?.invoice.id ?? "";
+  const available = selected ? availablePrincipal(selected.invoice, state.payments) : 0;
+  const preview = parseRupeesToPaise(payAmount);
+  const submitted = state.payments.some(p => p.id === submittedId);
 
   const handleRecordPayment = (e: React.FormEvent) => {
     e.preventDefault();
     setPayError(null);
-    const rupees = Number(payAmount);
     if (!defaultPayInvId) {
       setPayError("No confirmed invoice available.");
       return;
     }
-    if (!Number.isFinite(rupees) || rupees <= 0) {
-      setPayError("Enter a valid payment amount (> 0).");
+    const amountPaise = parseRupeesToPaise(payAmount);
+    if (amountPaise === null || amountPaise <= 0) {
+      setPayError("Enter a valid payment amount in rupees with up to 2 decimal places (> 0).");
       return;
     }
-    addPayment({
-      id: uid("pay"),
+    const parsed = PaymentInputSchema.safeParse({
       invoiceId: defaultPayInvId,
       buyerId: buyerCase.buyer.id,
-      amountPaise: Math.round(rupees * 100),
+      amountPaise,
       paidDate: payDate,
-      provenance: "manual",
-      createdAt: asOf,
+      reference,
     });
+    if (!parsed.success) {
+      setPayError(parsed.error.issues[0]?.message ?? "Check payment date and amount.");
+      return;
+    }
+    const id = uid("pay");
+    const error = addPayment({
+      id,
+      invoiceId: parsed.data.invoiceId,
+      buyerId: parsed.data.buyerId,
+      amountPaise,
+      paidDate: parsed.data.paidDate,
+      provenance: "manual",
+      reference: parsed.data.reference,
+      createdAt: today,
+    });
+    if (error) return setPayError(error);
+    if (selected) setReceiptBefore({invoice:selected.invoice.invoiceNumber, balance:selected.interest.value.principalRemainingPaise, at:asOf});
+    setSubmittedId(id);
+    setReference("");
     setPayAmount("");
   };
 
   const handleGenerateDraft = async () => {
-    if (buyerCase.outstandingPrincipalPaise <= 0 || buyerCase.stage === 0) {
+    if (!state.profile.name.trim()) {
+      setDraftError("Add your supplier name in Settings before generating a draft.");
+      return;
+    }
+    const request = buildDraftContext(
+      buyerCase,
+      state.profile.name,
+      channel,
+      customNote,
+      memory?.draftSignals,
+    );
+    if (!request) {
       setDraftError("No overdue confirmed invoices to draft a follow-up for.");
       return;
     }
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setResult(null);
+    setOpened(false);
+    setSent(false);
     setDrafting(true);
     setDraftError(null);
     setReviewed(false);
     try {
-      const overdueComps = confirmedInvoices.filter(
-        (c) => c.interest.value.principalRemainingPaise > 0,
-      );
-      const invoiceNumbers = overdueComps.map((c) => c.invoice.invoiceNumber).join(", ");
-
-      const hasWritten = overdueComps.some((c) => c.invoice.hasWrittenAgreement);
-      const creditTermsSummary = hasWritten
-        ? `written agreement (${overdueComps.find((c) => c.invoice.hasWrittenAgreement)?.clock.value.creditDaysApplied ?? 30}-day credit clock)`
-        : "15-day statutory MSMED clock (no written agreement)";
-
-      const allPayments = overdueComps
-        .flatMap((c) => c.payments)
-        .sort((a, b) => b.paidDate.localeCompare(a.paidDate));
-      const lastPayment = allPayments[0];
-      const hasMissingAcceptanceProof = overdueComps.some((c) => !c.invoice.acceptanceDate);
-
-      const res = await fetch("/api/drafts/email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          buyerName: buyerCase.buyer.name,
-          supplierName: state.profile.name,
-          stage: buyerCase.stage,
-          channel,
-          totalDueFormatted: formatInrPaise(buyerCase.totalDuePaise),
-          principalFormatted: formatInrPaise(buyerCase.outstandingPrincipalPaise),
-          interestFormatted: formatInrPaise(buyerCase.totalInterestPaise),
-          appointedDueDateDisplay: formatDateDisplay(buyerCase.earliestDueDate),
-          daysOverdue: buyerCase.maxDaysOverdue,
-          invoiceNumbers: invoiceNumbers || "N/A",
-          invoiceCount: overdueComps.length || 1,
-          creditTermsSummary,
-          partialPaidFormatted:
-            buyerCase.totalPaidPaise > 0 ? formatInrPaise(buyerCase.totalPaidPaise) : "",
-          lastPaymentDateDisplay: lastPayment ? formatDateDisplay(lastPayment.paidDate) : "",
-          hasMissingAcceptanceProof,
-          isUnresponsive: Boolean(buyerCase.buyer.unresponsive),
-          customNote: customNote.trim(),
-          hasExposure43Bh: buyerCase.hasExposure43Bh,
-          asOfDisplay: formatDateDisplay(asOf),
-        }),
+      const outcome = await requestEmailDraft({
+        request,
+        buyerId,
+        demo,
+        hasCloud: Boolean(cloud),
+        getHeaders: cloud ? () => cloud.headers() : undefined,
+        ensureCurrent,
+        signal: controller.signal,
       });
-      const data = (await res.json()) as DraftResponse;
-      if (!res.ok) {
-        setDraftError("Could not generate follow-up draft.");
+      if (controller.signal.aborted) return;
+      if (!outcome.ok) {
+        if (outcome.reason !== "ABORTED") setDraftError(outcome.message);
         return;
       }
-      setDraft(data);
+      const data = outcome.draft;
+      const id = uid("draft");
+      setDraftId(id);
+      recordFact({id,buyerId,kind:"draft",businessDate:today,source:channel,review:"pending",
+        value:JSON.stringify({subject:data.subject,body:data.body,recipient:address,asOf})});
+      hasDraft.current = true;
+      setExpired(false);
+      setResult({ context, data });
       markChecklist("draftedEmail");
     } catch {
-      setDraftError("Network error while generating draft.");
+      if (!controller.signal.aborted) setDraftError("Could not prepare this draft. Review the records and try again.");
     } finally {
-      setDrafting(false);
+      if (!controller.signal.aborted) setDrafting(false);
     }
   };
 
-  const mailtoHref = draft
-    ? `mailto:${encodeURIComponent(buyerCase.buyer.email)}?subject=${encodeURIComponent(
-        draft.subject,
-      )}&body=${encodeURIComponent(draft.body)}`
-    : "#";
+  const posted = state.payments.find(p => p.id === submittedId);
+  const revised = buyerCase.invoices.find(i => i.invoice.id === posted?.invoiceId);
+  const address = destination(buyerCase.buyer, channel);
+  const canOpen = Boolean(saved && address && reviewed && draft?.guard.passed);
+  const href = !canOpen || !draft ? undefined : channel === "email"
+    ? `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`
+    : `https://wa.me/${address}?text=${encodeURIComponent(draft.body)}`;
 
-  const cleanPhone = buyerCase.buyer.phone.replace(/[^\d]/g, "");
-  const waHref = draft
-    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(draft.body)}`
-    : "#";
+  async function logHandoff(kind:"opened"|"markedSent") {
+    const version=approval.current;
+    if (!href || !await ensureCurrent() || version!==approval.current) return;
+    if (kind==="opened") {
+      if (channel==="email") window.location.href=href;
+      else window.open(href,"_blank","noopener,noreferrer");
+      setOpened(true);
+    } else {
+      if (!opened || sent || !confirm("Confirm you manually sent this message to the reviewed recipient?")) return;
+      setSent(true);
+    }
+    recordFact({id:uid("event"),buyerId,kind,source:channel,businessDate:todayIstIso(),
+      review:"confirmed",value:draftId});
+  }
 
   const scoreFormula = buyerCase.priorityFactors.map((f) => f.score).join(" + ");
 
-  const handleDownloadMsefc = () => {
+  const handleDownloadMsefc = async () => {
+    if (!await ensureCurrent()) return;
     const md = buildMsefcCaseMarkdown(buyerCase, state.profile);
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -214,7 +280,7 @@ export default function BuyerCasePage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-6">
+    <div className="buyer-review mx-auto max-w-[1180px] space-y-6">
       {/* Top sub-nav */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -230,14 +296,16 @@ export default function BuyerCasePage() {
             Updated {formatDateDisplay(asOf)} (IST)
           </span>
           <button
-            onClick={handleDownloadMsefc}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#a7f3d0] bg-[#ecfdf5] px-3 py-1.5 text-[13px] font-semibold text-[#047857] hover:bg-[#d1fae5]"
+            disabled={!saved}
+              onClick={handleDownloadMsefc}
+            className="inline-flex items-center gap-1.5 entry-primary px-3 py-1.5 text-[13px] font-semibold text-white"
           >
             <Download className="h-4 w-4" />
             MSEFC Summary (.md)
           </button>
           <button
-            onClick={() => window.print()}
+            disabled={!saved}
+              onClick={async () => { if (await ensureCurrent()) window.print(); }}
             className="inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13px] font-medium text-[#0f172a] hover:bg-[#f8fafc]"
           >
             <Printer className="h-4 w-4" />
@@ -246,6 +314,13 @@ export default function BuyerCasePage() {
         </div>
       </div>
 
+      <nav aria-label="Case sections" className="no-print flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 text-sm">
+        {["Overview","Invoices","Payments","Replies","Follow-up","Case summary"].map(label =>
+          <a key={label} className="entry-accent rounded-full px-3 py-2 font-medium hover:bg-slate-100"
+            href={"#" + label.toLowerCase().replace(" ", "-")}>{label}</a>)}
+      </nav>
+      {reviewError && <p role="alert">{reviewError}</p>}
+      <div id="overview" className="scroll-mt-28 space-y-5">
       {/* Buyer Header Card */}
       <section className="space-y-5 rounded-lg border border-[#e2e8f0] bg-white p-6">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
@@ -285,26 +360,34 @@ export default function BuyerCasePage() {
           </div>
 
           {/* Mint Total Confirmed Due Card */}
-          <div className="min-w-[280px] space-y-2 rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] p-5">
-            <span className="block text-[13px] font-medium text-[#047857]">
-              Total confirmed due
+          <div className="min-w-[280px] space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-5">
+            <span className="block text-[13px] font-medium entry-accent">
+              Overdue principal
             </span>
             <span className="block font-mono text-[28px] font-semibold leading-tight text-[#0f172a] tabular-nums">
-              {formatInrPaise(buyerCase.totalDuePaise)}
+              {formatInrPaise(buyerCase.principal.overdue)}
             </span>
             <div className="space-y-1 border-t border-[#a7f3d0] pt-2 text-[12px]">
               <div className="flex justify-between">
-                <span className="text-[#475569]">Principal outstanding</span>
+                <span className="text-[#475569]">Open principal</span>
                 <span className="font-mono font-medium text-[#0f172a] tabular-nums">
                   {formatInrPaise(buyerCase.outstandingPrincipalPaise)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#475569]">Sec 16 interest accrued</span>
+                <span className="text-[#475569]">Estimated interest</span>
                 <span className="font-mono font-medium text-[#0f172a] tabular-nums">
                   {formatInrPaise(buyerCase.totalInterestPaise)}
                 </span>
               </div>
+              {[
+                ["Within terms", buyerCase.principal.withinTerms],
+                ["Blocked", buyerCase.principal.blocked],
+                ["Held separately", buyerCase.principal.held],
+                ["Combined estimate", buyerCase.totalDuePaise],
+              ].map(([label, value]) => <div key={label} className="flex justify-between gap-3">
+                <span>{label}</span><span className="tabular-nums">{formatInrPaise(Number(value))}</span>
+              </div>)}
               <div className="flex justify-between">
                 <span className="text-[#475569]">As of</span>
                 <span className="font-mono text-[#0f172a]">{formatDateDisplay(asOf)}</span>
@@ -313,6 +396,13 @@ export default function BuyerCasePage() {
           </div>
         </div>
 
+        {buyerCase.residualInterestPaise>0 && <p className="rounded-md bg-amber-50 p-3 text-sm">
+          Estimated interest includes {formatInrPaise(buyerCase.residualInterestPaise)} on settled principal.
+          Verify any residual interest separately. No collection request covers it.
+        </p>}
+        {buyerCase.disputedPaise>0 && <p className="text-sm">Blocked principal includes {formatInrPaise(buyerCase.disputedPaise)} under dispute.</p>}
+        {buyerCase.futureInvoiceCount>0 && <p className="text-sm">{buyerCase.futureInvoiceCount} invoices issued after this reporting date are excluded.</p>}
+        <PolicyNote account={buyerCase}/>
         {/* Recommended Next Action Banner (Rule-Based) */}
         <div
           className={`flex flex-col gap-1 rounded-md border px-4 py-3 text-[13px] sm:flex-row sm:items-center sm:justify-between ${
@@ -326,12 +416,12 @@ export default function BuyerCasePage() {
           }`}
         >
           <div>
-            <p className="font-semibold">Recommended Action: {buyerCase.recommendation.headline}</p>
+            <p className="font-semibold">Suggested Stage {buyerCase.recommendation.stage} · {buyerCase.recommendation.headline}</p>
             <p className="mt-0.5 text-[12px] opacity-90">{buyerCase.recommendation.guidance}</p>
           </div>
           {buyerCase.nextFyEndDate && (
             <span className="shrink-0 rounded bg-white/70 px-2.5 py-1 font-mono text-[11px] font-medium">
-              Next FY end: {formatDateDisplay(buyerCase.nextFyEndDate)}
+              Reporting FY ends {formatDateDisplay(buyerCase.nextFyEndDate)}
             </span>
           )}
         </div>
@@ -341,10 +431,9 @@ export default function BuyerCasePage() {
           <div className="flex items-start gap-3 rounded-md border border-[#fcd34d] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#d97706]" />
             <div>
-              <p className="font-semibold">Sec 43B(h) / Sec 37(2)(g) Tax Deferral Flag</p>
+              <p className="font-semibold">43B(h) review flag</p>
               <p className="mt-0.5">
-                Payments to an MSE supplier beyond appointed due date may defer the buyer&apos;s tax
-                deduction to the year of payment. <em>Flag only — not a tax bill. Confirm with your CA.</em>
+                Check deduction timing with your accountant. This signal adds nothing to principal.
               </p>
             </div>
           </div>
@@ -386,16 +475,20 @@ export default function BuyerCasePage() {
         })}
       </section>
 
+      </div>
+      <ReplyReview key={JSON.stringify([buyerId,asOf])} account={buyerCase}/>
+      <CaseEvidence account={buyerCase} state={state}/>
       {/* 2-Column Main Split: Left Invoices & Payments | Right Grounded AI Drafter */}
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
         {/* Left Column */}
-        <div className="min-w-0 flex-1 space-y-5">
+        <div id="invoices" className="min-w-0 flex-1 scroll-mt-28 space-y-5">
           {buyerCase.invoices.map((comp) => {
             const { invoice, clock, interest, payments, gaps } = comp;
             return (
               <section
                 key={invoice.id}
-                className="space-y-4 rounded-lg border border-[#e2e8f0] bg-white p-6"
+                id={"invoice-" + invoice.id}
+                className="scroll-mt-28 space-y-4 rounded-lg border border-[#e2e8f0] bg-white p-6"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -405,13 +498,23 @@ export default function BuyerCasePage() {
                         {invoice.invoiceNumber}
                       </span>
                       <ProvenanceBadge type={invoice.provenance} />
+                      {invoice.status==="confirmed" && <span className="text-xs">Raw Stage {comp.rawStage}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {invoice.status === "unconfirmed" && !demo && <>
+                      <Link href={"/invoices/new?review=" + encodeURIComponent(invoice.id)} className="entry-accent text-sm underline">Correct invoice</Link>
+                      <button className="text-sm underline" disabled={!saved || readOnly} onClick={() => {
+                        if (confirm("Reject this held invoice? Its original values will stay in review history.")) {
+                          setReviewError(reviewHeld(invoice, null) ?? "");
+                        }
+                      }}>Reject hold</button>
+                    </>}
                     {invoice.status === "unconfirmed" ? (
                       <button
+                        disabled={!saved || readOnly}
                         onClick={() => confirmInvoice(invoice.id)}
-                        className="inline-flex items-center gap-1 rounded-md bg-[#059669] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#047857]"
+                        className="inline-flex items-center gap-1 rounded-md entry-primary px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#047857]"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Confirm Invoice
@@ -422,12 +525,13 @@ export default function BuyerCasePage() {
                       </span>
                     ) : null}
                     <button
+                      disabled={!saved || readOnly || (!state.isJudgeMode && (state.payments.some(p=>p.invoiceId===invoice.id) || state.facts?.some(f=>f.invoiceId===invoice.id)))}
                       onClick={() => {
-                        if (confirm(`Delete invoice ${invoice.invoiceNumber}?`)) {
+                        if (confirm(`${state.isJudgeMode?"Delete":"Archive"} invoice ${invoice.invoiceNumber}?`)) {
                           deleteInvoice(invoice.id);
                         }
                       }}
-                      title="Delete invoice"
+                      title={state.isJudgeMode?"Delete invoice":"Archive invoice"}
                       className="rounded-md p-1.5 text-[#94a3b8] hover:bg-[#fff1f2] hover:text-[#be123c]"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -435,7 +539,8 @@ export default function BuyerCasePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <SourceRecord invoice={invoice}/>
+                <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
                   <div>
                     <span className="block text-[12px] text-[#64748b]">Original principal</span>
                     <span className="font-mono text-[15px] font-semibold text-[#0f172a] tabular-nums">
@@ -445,19 +550,19 @@ export default function BuyerCasePage() {
                   <div>
                     <span className="block text-[12px] text-[#64748b]">Appointed due date</span>
                     <span className="font-mono text-[15px] font-semibold text-[#0f172a]">
-                      {formatDateDisplay(clock.value.appointedDueDate)}
+                      {clock.value.blocked ? "Blocked" : formatDateDisplay(clock.value.appointedDueDate)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[12px] text-[#64748b]">Sec 16 interest</span>
+                    <span className="block text-[12px] text-[#64748b]">Estimated interest</span>
                     <span className="font-mono text-[15px] font-semibold text-[#0284c7] tabular-nums">
-                      {formatInrPaise(interest.value.interestPaise)}
+                      {clock.value.blocked ? "Pending" : formatInrPaise(interest.value.interestPaise)}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[12px] text-[#64748b]">Remaining balance</span>
+                    <span className="block text-[12px] text-[#64748b]">Remaining principal</span>
                     <span className="font-mono text-[15px] font-semibold text-[#047857] tabular-nums">
-                      {formatInrPaise(interest.value.totalDuePaise)}
+                      {formatInrPaise(interest.value.principalRemainingPaise)}
                     </span>
                   </div>
                 </div>
@@ -478,8 +583,12 @@ export default function BuyerCasePage() {
                     </p>
                     <p className="font-mono break-all">{interest.formula}</p>
                   </div>
+                  <p className="border-t border-[#bae6fd] pt-2 text-[11px] font-medium text-[#0369a1]">
+                    {LEGAL_DISCLAIMER}
+                  </p>
                 </div>
 
+                <InvoiceComparison item={comp}/>
                 {/* Month-by-Month Interest Audit Table */}
                 {interest.value.periods.length > 0 && (
                   <details className="rounded-md border border-[#e2e8f0] bg-white">
@@ -556,7 +665,7 @@ export default function BuyerCasePage() {
                     <div className="overflow-hidden rounded-md border border-[#e2e8f0]">
                       {payments.map((p) => (
                         <div
-                          key={p.id}
+                          id={"payment-"+p.id} tabIndex={-1} key={p.id}
                           className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-2.5 last:border-b-0"
                         >
                           <div>
@@ -573,9 +682,10 @@ export default function BuyerCasePage() {
                               −{formatInrPaise(p.amountPaise)}
                             </span>
                             <button
-                              onClick={() => deletePayment(p.id)}
+                              disabled={!saved || readOnly}
+                              onClick={() => { if (confirm(state.isJudgeMode ? "Remove this receipt and recalculate the balance?" : "Reverse this receipt? Its history will be kept.")) deletePayment(p.id); }}
                               className="text-[#94a3b8] hover:text-[#be123c]"
-                              title="Remove payment"
+                              title={state.isJudgeMode?"Remove payment":"Reverse payment"}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -596,19 +706,26 @@ export default function BuyerCasePage() {
           })}
 
           {/* Record Full / Partial Payment */}
-          <section className="no-print space-y-3 rounded-lg border border-[#e2e8f0] bg-white p-5">
+          <section id="payments" className="no-print scroll-mt-28 space-y-3 rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-[14px] font-semibold text-[#0f172a]">
               Record Full / Partial Payment
             </h2>
+            <p className="text-sm">
+              {selected ? <>Available after all recorded receipts: <strong>{formatInrPaise(available)}</strong>{" "}
+                <button className="underline" type="button" onClick={() => setPayAmount((available / 100).toFixed(2))}>Use full balance</button>
+                {preview !== null && preview > 0 && preview <= available &&
+                  <span className="block">Apply {formatInrPaise(preview)} · Remaining {formatInrPaise(available - preview)}</span>}
+              </> : "No confirmed invoices available for payment."}
+            </p>
             <form
               onSubmit={handleRecordPayment}
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
+              className="flex flex-wrap items-end gap-3"
             >
               <div className="flex-1 space-y-1">
                 <label className="text-[12px] font-medium text-[#475569]">Invoice</label>
                 <select
                   value={defaultPayInvId}
-                  onChange={(e) => setPayInvoiceId(e.target.value)}
+                  onChange={(e) => {setPayInvoiceId(e.target.value); setPayAmount(""); setReference(""); setPayError(null);}}
                   className="h-10 w-full rounded-md border border-[#cbd5e1] bg-white px-3 font-mono text-[13px]"
                 >
                   {confirmedInvoices.map((c) => (
@@ -636,35 +753,47 @@ export default function BuyerCasePage() {
                 <input
                   type="date"
                   required
+                  min={selected?.invoice.invoiceDate}
+                  max={maxPayDate}
                   value={payDate}
                   onChange={(e) => setPayDate(e.target.value)}
                   className="h-10 w-full rounded-md border border-[#cbd5e1] px-3 font-mono text-[13px] focus:border-[#059669] focus:outline-none"
                 />
               </div>
+              <label className="text-xs text-slate-700">Receipt reference (optional)
+                <input disabled={demo} value={reference} maxLength={80} className="mt-1 block h-10 rounded-md border px-3"
+                  onChange={e=>setReference(e.target.value)} />
+              </label>
               <button
                 type="submit"
-                disabled={confirmedInvoices.length === 0}
-                className="h-10 shrink-0 rounded-md bg-[#059669] px-4 text-[13px] font-semibold text-white transition hover:bg-[#047857] disabled:opacity-50"
+                disabled={readOnly || !saved || confirmedInvoices.length === 0}
+                className="h-10 shrink-0 rounded-md entry-primary px-4 text-[13px] font-semibold text-white transition hover:bg-[#047857] disabled:opacity-50"
               >
                 Record Payment
               </button>
             </form>
+            {submitted && !payError && !payAmount && <p role="status" className="text-sm">
+              {saved ? "Payment recorded. Review the revised balance before continuing." : "Receipt pending. Keep this tab open and retry the save if needed."}
+            </p>}
+            {saved && posted && revised && receiptBefore?.at === asOf && <p className="text-sm tabular-nums">
+              {receiptBefore.invoice} · {formatInrPaise(receiptBefore.balance)} before receipt · {formatInrPaise(revised.interest.value.principalRemainingPaise)} remaining
+            </p>}
             {payError && <p className="text-[12px] text-[#be123c]">{payError}</p>}
           </section>
         </div>
 
         {/* Right Sticky Column: Grounded AI Follow-Up Drafter */}
-        <aside className="no-print w-full shrink-0 space-y-4 rounded-lg border border-[#ddd6fe] bg-white p-6 lg:sticky lg:top-20 lg:w-[440px]">
+        <aside id="follow-up" className="no-print w-full shrink-0 scroll-mt-28 space-y-4 rounded-xl border border-slate-200 bg-white p-5 xl:w-[424px]">
           <div className="flex items-start gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#f5f3ff] text-[#7c3aed]">
               <Sparkles className="h-4 w-4" />
             </span>
             <div>
               <h2 className="text-[16px] font-semibold text-[#0f172a]">
-                Grounded Follow-Up Drafter (No Auto-Send)
+                Review follow-up
               </h2>
               <p className="text-[12px] text-[#64748b]">
-                Drafts use only figures from this case file. You send it yourself.
+                Drafts use only figures from this case file. You send it yourself. {LEGAL_DISCLAIMER}
               </p>
             </div>
           </div>
@@ -697,30 +826,33 @@ export default function BuyerCasePage() {
             </button>
           </div>
 
-          {/* Personalization Note */}
-          <div className="space-y-1">
-            <label className="text-[12px] font-medium text-[#475569]">Personalization note</label>
-            <textarea
-              rows={2}
-              maxLength={300}
-              value={customNote}
-              onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="e.g. Long-standing partner — keep warm and mention year-end books closure"
-              className="w-full resize-none rounded-md border border-[#cbd5e1] px-3 py-2 text-[13px] text-[#0f172a] focus:border-[#7c3aed] focus:outline-none"
-            />
-          </div>
+          <p className="text-sm">
+            Overdue principal only · {formatInrPaise(buyerCase.principal.overdue)}
+          </p>
+          <p className="break-all text-sm font-medium">{channel === "email" ? "Email" : "WhatsApp"} recipient · {address || "Missing or invalid recipient"}</p>
+          <InvoiceScope account={buyerCase}/>
+          <p className="text-xs text-slate-600">Only listed overdue principal enters the message. Interest stays separate.</p>
+          {expired && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Previous draft expired. Generate and review a new message before handoff.</p>}
+          {channel === "email" && <label className="block text-sm">Email style
+            <select className="ml-2 rounded border p-2" value={customNote} onChange={e => setCustomNote(e.target.value)}>
+              <option value="">Standard</option>
+              <option value="warm">Warm</option>
+              <option value="formal">Formal</option>
+              <option value="concise">Concise</option>
+            </select>
+          </label>}
 
           <button
             onClick={() => void handleGenerateDraft()}
-            disabled={drafting || buyerCase.stage === 0}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#3a70ee] text-[13px] font-semibold text-white transition hover:bg-[#2559d6] disabled:opacity-50"
+            disabled={readOnly || !saved || drafting || !buyerCase.principal.overdue || !buyerCase.recommendation.stage}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md entry-primary text-[13px] font-semibold text-white transition hover:bg-[#2559d6] disabled:opacity-50"
           >
             {drafting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
-            Generate Stage {buyerCase.stage} Draft
+            {buyerCase.recommendation.stage ? `Generate Stage ${buyerCase.recommendation.stage} Draft` : "Monitor · No collection draft"}
           </button>
 
           {draftError && <p className="text-[12px] text-[#be123c]">{draftError}</p>}
@@ -751,6 +883,7 @@ export default function BuyerCasePage() {
                 <div className="bg-white p-3">
                   <textarea
                     readOnly
+                    aria-label="Exact message"
                     rows={channel === "email" ? 10 : 7}
                     value={draft.body}
                     className="w-full resize-none text-[13px] leading-relaxed text-[#0f172a] focus:outline-none"
@@ -774,52 +907,36 @@ export default function BuyerCasePage() {
               <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px] font-medium text-[#0f172a]">
                 <input
                   type="checkbox"
+                  disabled={!address || !draft.guard.passed || !saved}
                   checked={reviewed}
                   onChange={(e) => setReviewed(e.target.checked)}
                   className="mt-0.5 h-4 w-4 rounded border-[#cbd5e1] text-[#059669]"
                 />
                 <span>
-                  I reviewed all amounts, dates, and tone (nothing sends automatically).
+                  I reviewed the dates, amounts and wording and independently verified this recipient.
+                  <strong className="block break-all">{address || "Missing or invalid recipient. Handoff locked."}</strong>
+                  {demo ? "Demo only. No message will be sent." :
+                    <>Opening shares this draft with {channel === "email" ? "your email app" : "WhatsApp"}. You send manually.</>}
                 </span>
               </label>
 
-              {channel === "email" ? (
-                <a
-                  href={reviewed ? mailtoHref : undefined}
-                  onClick={(e) => {
-                    if (!reviewed) e.preventDefault();
-                  }}
-                  className={`inline-flex h-10 w-full items-center justify-center gap-2 rounded-md text-[13px] font-semibold transition ${
-                    reviewed
-                      ? "bg-[#059669] text-white hover:bg-[#047857]"
-                      : "cursor-not-allowed border border-[#e2e8f0] bg-[#f1f5f9] text-[#94a3b8]"
-                  }`}
-                >
-                  {reviewed ? <Mail className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                  {reviewed ? "Open mailto:" : "Open mailto: (locked until reviewed)"}
-                </a>
-              ) : (
-                <a
-                  href={reviewed ? waHref : undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => {
-                    if (!reviewed) e.preventDefault();
-                  }}
-                  className={`inline-flex h-10 w-full items-center justify-center gap-2 rounded-md text-[13px] font-semibold transition ${
-                    reviewed
-                      ? "bg-[#059669] text-white hover:bg-[#047857]"
-                      : "cursor-not-allowed border border-[#e2e8f0] bg-[#f1f5f9] text-[#94a3b8]"
-                  }`}
-                >
-                  {reviewed ? <MessageSquare className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                  {reviewed ? "Open WhatsApp" : "Open WhatsApp (locked until reviewed)"}
-                </a>
-              )}
+              {demo ? <p role="status">{canOpen ? "Demo review complete" : "Preview only"}</p> : <>
+                <button disabled={!canOpen} onClick={()=>void logHandoff("opened")}
+                  className="rounded-md bg-emerald-700 p-2 text-white disabled:bg-slate-400">
+                  Open {channel==="email"?"email app":"WhatsApp"}
+                </button>
+                {opened && <button className="underline" disabled={!canOpen || sent} onClick={()=>void logHandoff("markedSent")}>
+                  {sent ? (saved ? "Marked sent manually" : "Saving confirmation…") : "Mark as sent manually"}
+                </button>}
+              </>}
             </div>
           )}
         </aside>
       </div>
+
+      {memory && <BuyerMemoryCard memory={memory} />}
+
+      <BuyerTimeline buyerId={buyerCase.buyer.id} />
 
       {/* UNVERIFIED Statutory Assumptions Grid */}
       {buyerCase.unverifiedNotes.length > 0 && (
