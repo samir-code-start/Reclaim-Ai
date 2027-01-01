@@ -1,132 +1,55 @@
 import { diffDaysUtc } from "./dates";
-import type {
-  ActionRecommendation,
-  GapAlert,
-  InvoiceComputation,
-  IsoDate,
-  Payment,
-  Stage,
-} from "./types";
+import type { ActionRecommendation, GapAlert, InvoiceComputation, IsoDate, Stage } from "./types";
 
-/**
- * Rule-based Action Recommender (zero AI — deterministic):
- * - Soften tone if buyer paid anything in the last 30 days.
- * - Recommend consolidating notices if 3+ confirmed invoices are overdue.
- * - Recommend Pre-MSEFC Samadhaan filing at Stage 4.
- * - Surface evidence/confirm-gate blockers clearly.
- */
 export function recommendAction(params: {
   stage: Stage;
   outstandingPrincipalPaise: number;
   confirmedComputations: InvoiceComputation[];
-  allPayments: Payment[];
   gaps: GapAlert[];
   hasExposure43Bh: boolean;
   unconfirmedCount: number;
   asOf: IsoDate;
+  unresponsive?:boolean;
 }): ActionRecommendation {
-  const {
-    stage,
-    outstandingPrincipalPaise,
-    confirmedComputations,
-    allPayments,
-    gaps,
-    hasExposure43Bh,
-    unconfirmedCount,
-    asOf,
-  } = params;
-
-  const flags: ActionRecommendation["flags"] = [];
-
-  if (unconfirmedCount > 0) flags.push("UNCONFIRMED_PENDING");
-  if (gaps.some((g) => g.code === "MISSING_AGREED_DAYS")) flags.push("BLOCKED_AGREEMENT");
-  if (gaps.some((g) => g.code === "MISSING_ACCEPTANCE_PROOF")) flags.push("MISSING_ACCEPTANCE_PROOF");
+  const {stage:raw,outstandingPrincipalPaise,confirmedComputations,gaps,hasExposure43Bh,
+    unconfirmedCount,asOf,unresponsive}=params;
+  const flags:ActionRecommendation["flags"]=[];
+  const reasons:string[]=[];
+  if (unconfirmedCount) flags.push("UNCONFIRMED_PENDING");
   if (hasExposure43Bh) flags.push("TAX_EXPOSURE_43BH");
-
-  if (outstandingPrincipalPaise <= 0 || stage === 0) {
-    if (unconfirmedCount > 0) {
-      return {
-        tone: "monitor",
-        headline: `Review ${unconfirmedCount} unconfirmed invoice(s)`,
-        guidance:
-          "Extracted or draft invoices are excluded from totals until confirmed at the human review gate.",
-        flags,
-      };
-    }
-    return {
-      tone: "monitor",
-      headline: outstandingPrincipalPaise <= 0 ? "Account settled" : "Monitor payment clock",
-      guidance:
-        outstandingPrincipalPaise <= 0
-          ? "No outstanding confirmed balance remains."
-          : "All confirmed invoices are within their appointed credit period. No reminder needed yet.",
-      flags,
-    };
+  if (gaps.some(g=>g.code==="MISSING_AGREED_DAYS")) flags.push("BLOCKED_AGREEMENT");
+  if (gaps.some(g=>g.code==="MISSING_ACCEPTANCE_PROOF")) flags.push("MISSING_ACCEPTANCE_PROOF");
+  if (confirmedComputations.some(i=>i.clock.value.disputed)) flags.push("DISPUTED");
+  if (!outstandingPrincipalPaise) {
+    return {stage:0,tone:"monitor",flags,
+      headline:unconfirmedCount ? "Check unconfirmed invoices" : "No open principal",
+      guidance:"No collection action. Review any earlier interest estimate separately."};
   }
-
-  const overdueConfirmedCount = confirmedComputations.filter(
-    (c) => c.interest.value.principalRemainingPaise > 0 && c.clock.value.daysOverdue > 0,
-  ).length;
-  const recentPayment = allPayments.some((p) => {
-    const days = diffDaysUtc(p.paidDate, asOf);
-    return days >= 0 && days <= 30;
-  });
-
-  if (recentPayment) flags.push("RECENT_PAYMENT_30D");
-  if (overdueConfirmedCount >= 3) flags.push("CONSOLIDATE_3PLUS");
-  if (stage === 4) flags.push("MSEFC_ELIGIBLE");
-
-  const guidanceParts: string[] = [];
-  let tone: ActionRecommendation["tone"] =
-    stage === 1 ? "soft" : stage === 2 ? "firm" : stage === 3 ? "urgent" : "escalate";
-  let headline =
-    stage === 1
-      ? "Send gentle payment reminder"
-      : stage === 2
-        ? "Send firm reminder & lock date"
-        : stage === 3
-          ? "Send final notice with Sec 16 interest"
-          : "Prepare Pre-MSEFC Samadhaan notice";
-
-  if (recentPayment) {
-    if (tone === "escalate") tone = "urgent";
-    else if (tone === "urgent") tone = "firm";
-    else if (tone === "firm") tone = "soft";
-    headline = `Soften follow-up — recent payment received`;
-    guidanceParts.push(
-      "Buyer made a payment within the last 30 days. Acknowledge it warmly and ask for a schedule on the remaining balance.",
-    );
+  const recent=confirmedComputations.some(c=>c.payments.some(p=>{
+    const days=diffDaysUtc(p.paidDate,asOf);
+    return p.amountPaise>0 && days>=0 && days<=30;
+  }));
+  const stage=Math.max(0,raw-(recent?1:0)) as Stage;
+  if (unresponsive && raw>0) reasons.push("Operator marked the buyer unresponsive. Verify contact history before escalating.");
+  if (recent) {
+    flags.push("RECENT_PAYMENT_30D");
+    reasons.push("A recorded receipt within 30 days softens the response by one stage, down to monitoring.");
   }
-
-  if (overdueConfirmedCount >= 3) {
-    guidanceParts.push(
-      `Consolidate all ${overdueConfirmedCount} overdue invoices into one single statement instead of chasing separately.`,
-    );
+  const count=confirmedComputations.filter(c=>c.rawStage>=2).length;
+  if (count>=3) {
+    flags.push("CONSOLIDATE_3PLUS");
+    reasons.push(`Consolidate the ${count} open invoices at Stage 2 or higher for review.`);
   }
-
-  if (stage === 4) {
-    guidanceParts.push(
-      "Eligible for MSEFC Samadhaan reference review if unresolved after final written notice (verify timelines with CA).",
-    );
-  } else if (hasExposure43Bh) {
-    guidanceParts.push(
-      "Include a courteous note on the Sec 43B(h) tax-deduction deferral flag before 31 March FY end.",
-    );
-  }
-
-  if (flags.includes("MISSING_ACCEPTANCE_PROOF")) {
-    guidanceParts.push("Request signed acceptance/GRN proof to strengthen your statutory clock.");
-  }
-  if (flags.includes("BLOCKED_AGREEMENT")) {
-    guidanceParts.push("One or more invoices are blocked — enter agreed credit days to unlock calc.");
-  }
-
+  if (flags.includes("DISPUTED")) reasons.push("Review disputed invoices separately.");
+  if (flags.includes("BLOCKED_AGREEMENT")) reasons.push("Verify missing written terms.");
+  if (flags.includes("MISSING_ACCEPTANCE_PROOF")) reasons.push("Check the acceptance evidence.");
+  if (stage===4) reasons.push("The stage alone establishes no filing eligibility.");
+  const headlines=["Monitor the account","Request a payment update","Confirm a payment date",
+    "Request a firm payment schedule","Review a formal follow-up with the owner"];
+  const tones=["monitor","soft","firm","urgent","escalate"] as const;
   return {
-    tone,
-    headline,
-    guidance:
-      guidanceParts.join(" ") ||
-      "Follow the recommended stage tone and verify all figures before opening your mail/WhatsApp draft.",
-    flags,
+    stage,flags,tone:tones[stage],
+    headline:(recent && raw ? "Soften follow-up · " : "")+headlines[stage],
+    guidance:reasons.join(" ") || (stage ? "Verify amounts and recipient before manual handoff." : "No collection action."),
   };
 }

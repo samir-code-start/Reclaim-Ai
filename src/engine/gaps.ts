@@ -18,7 +18,7 @@ export function detectGaps(invoice: Invoice): GapAlert[] {
       code: "MISSING_WRITTEN_AGREEMENT",
       severity: "info",
       invoiceId: invoice.id,
-      message: "No written payment agreement — 15-day statutory MSMED clock applies.",
+      message: "No written terms recorded. The current estimate uses 15 days.",
     });
   } else if (invoice.agreedCreditDays === null || invoice.agreedCreditDays < 0) {
     gaps.push({

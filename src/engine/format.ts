@@ -1,4 +1,4 @@
-import type { IsoDate, Paise } from "./types";
+import type { Bps, IsoDate, Paise } from "./types";
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -6,6 +6,33 @@ const inrFormatter = new Intl.NumberFormat("en-IN", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+
+const DECIMAL_2DP_RE = /^(\d+)(?:\.(\d{1,2}))?$/;
+const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * Pure decimal-string parser converting non-negative values with up to 2 decimal places
+ * into exact scaled integers (×100) using BigInt — zero IEEE-754 float multiplication.
+ */
+function parseScaledHundredths(raw: string): number | null {
+  const cleaned = raw.trim().replace(/[₹,\s%]/g, "");
+  const match = DECIMAL_2DP_RE.exec(cleaned);
+  if (!match || !match[1]) return null;
+  const whole = BigInt(match[1]);
+  const fracStr = (match[2] ?? "").padEnd(2, "0");
+  const frac = BigInt(fracStr);
+  const total = whole * 100n + frac;
+  if (total < 0n || total > MAX_SAFE_BIG) return null;
+  return Number(total);
+}
+
+export function parseRupeesToPaise(raw: string): Paise | null {
+  return parseScaledHundredths(raw);
+}
+
+export function parsePercentToBps(raw: string): Bps | null {
+  return parseScaledHundredths(raw);
+}
 
 export function formatInrPaise(paise: Paise): string {
   return inrFormatter.format(paise / 100);
