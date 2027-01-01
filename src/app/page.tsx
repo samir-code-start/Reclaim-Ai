@@ -3,8 +3,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Calculator, ChevronDown, CircleCheck, Eye, EyeOff, FileCheck2, FileText, Mail, Moon, Scale, Sun, Upload } from "lucide-react";
+import { ArrowRight, Calculator, CircleCheck, Eye, EyeOff, FileCheck2, FileText, Mail, Scale, Upload } from "lucide-react";
 import { ThemePicker } from "@/components/AppShell";
+import { AuthModeSwitch } from "@/components/AuthModeSwitch";
 import { useAuth } from "@/components/AuthProvider";
 import { useReclaim } from "@/components/ReclaimProvider";
 import "./welcome.css";
@@ -66,7 +67,7 @@ export default function LandingPage() {
     <header><nav aria-label="Main">
       <Link href="/" className="wordmark"><Scale strokeWidth={1.45} size={32}/>Reclaim AI</Link>
       <Link href="/about">About</Link>
-      <div className="appearance"><Sun size={19}/><Moon size={18}/><ChevronDown size={14}/><ThemePicker/></div>
+      <ThemePicker/>
       {auth.configured && <a className="accent" href="#auth-email" onClick={e=>{e.preventDefault();choose(false);}}>Sign in</a>}
     </nav></header>
     <main>
@@ -85,10 +86,7 @@ export default function LandingPage() {
         <section className="account" aria-labelledby="welcome-heading">
           <h2 id="welcome-heading">Welcome to Reclaim</h2>
           {auth.configured ? <>
-            <div className="modes">
-              {[false,true].map(create=><button key={String(create)} aria-pressed={register===create} disabled={busy}
-                onClick={()=>choose(create)}>{create?"Create account":"Sign in"}</button>)}
-            </div>
+            <AuthModeSwitch register={register} disabled={busy} onChange={choose}/>
             <form onSubmit={submit}>
               <label htmlFor="auth-email">Email</label>
               <input id="auth-email" name="email" ref={email} type="email" autoComplete="email" placeholder="Enter your email" required/>

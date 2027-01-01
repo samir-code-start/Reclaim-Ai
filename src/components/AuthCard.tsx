@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { sanitizeNextPath } from "@/lib/auth/session-config";
 import { useAuth } from "@/components/AuthProvider";
+import { AuthModeSwitch } from "./AuthModeSwitch";
 
 
 interface AuthCardProps {
@@ -85,7 +86,7 @@ export function AuthCard({
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
       <div className="mb-5 space-y-1.5">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-          <Lock className="h-3 w-3 text-emerald-600" />
+          <Lock className="entry-accent h-3 w-3" />
           Private accounts require sign-in
         </div>
         <h2 className="text-xl font-bold text-slate-900">{title}</h2>
@@ -180,15 +181,8 @@ export function AuthCard({
 
           {configured && (
             <>
-
-
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-                {[false,true].map(create=><button key={String(create)} type="button" disabled={submitting}
-                  aria-pressed={register===create} onClick={()=>{setRegister(create);clearError();setPassword("");}}
-                  className="min-h-11 rounded-lg text-sm font-medium aria-pressed:bg-white aria-pressed:shadow-sm">
-                  {create ? "Create Account" : "Sign In"}
-                </button>)}
-              </div>
+              <AuthModeSwitch register={register} disabled={submitting}
+                onChange={create => { setRegister(create); clearError(); setPassword(""); }}/>
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
                 <div>
                   <label
@@ -205,7 +199,7 @@ export function AuthCard({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-[var(--accent)]"
                   />
                 </div>
 
@@ -225,7 +219,7 @@ export function AuthCard({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={"••••••••"}
-                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm focus:border-[var(--accent)]"
                   />
                 </div>
 

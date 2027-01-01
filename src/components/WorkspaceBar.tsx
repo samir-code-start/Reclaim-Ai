@@ -1,6 +1,7 @@
 "use client";
 
 import React, {useState} from "react";
+import { RefreshCw, Cloud } from "lucide-react";
 import type { workspaceClient } from "@/lib/workspace";
 import type { ReclaimState } from "@/lib/store";
 
@@ -11,13 +12,13 @@ export function WorkspaceBar({remote,saved,refresh,onError,state,issue}:{
   onError:(error:unknown)=>void; state:ReclaimState; issue:string;
 }) {
   const [comparison,setComparison]=useState<Awaited<ReturnType<Remote["read"]>>>();
-  return <section className="no-print border-b border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
-    <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3">
-      <span className="font-medium">My workspace</span>
+  return <section className="no-print border-b border-slate-200 bg-slate-50 text-sm text-slate-700">
+    <div className="mx-auto flex max-w-[1168px] flex-wrap items-center gap-2 px-4 py-1.5 md:px-6">
+      <span className="flex items-center gap-2 text-xs font-medium"><Cloud className="entry-accent" size={16}/>My workspace</span>
       <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-800">Revision {remote.revision}</span>
-      <button className="underline" disabled={!saved && !issue}
+      <button className="ml-auto flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-60" disabled={!saved && !issue}
         onClick={()=>{if (saved || confirm("Replace this tab’s unsaved changes with the current server version?")) refresh();}}>
-        Refresh
+        <RefreshCw size={14}/>Refresh
       </button>
       {issue && <button className="underline" onClick={()=>void remote.read().then(setComparison,onError)}>Compare changes</button>}
 

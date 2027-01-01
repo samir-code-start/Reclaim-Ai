@@ -420,7 +420,7 @@ export default function BuyerCasePage() {
             <p className="mt-0.5 text-[12px] opacity-90">{buyerCase.recommendation.guidance}</p>
           </div>
           {buyerCase.nextFyEndDate && (
-            <span className="shrink-0 rounded bg-white/70 px-2.5 py-1 font-mono text-[11px] font-medium">
+            <span className="rounded bg-white px-2.5 py-1 font-mono text-[11px] font-medium">
               Reporting FY ends {formatDateDisplay(buyerCase.nextFyEndDate)}
             </span>
           )}

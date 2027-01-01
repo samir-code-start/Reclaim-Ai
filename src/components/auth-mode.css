@@ -1,0 +1,41 @@
+.auth-mode {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  border: 1px solid light-dark(#d8e5df, #3c3e55);
+  border-radius: 13px;
+  background: light-dark(#eef5f2, #171824);
+  box-shadow: inset 0 1px 3px rgb(10 15 40 / 7%);
+}
+.auth-mode::before {
+  content: "";
+  position: absolute;
+  inset: 4px 50% 4px 4px;
+  border-radius: 9px;
+  background: linear-gradient(150deg, light-dark(#fff, #444c87), light-dark(#f6fffb, #343966));
+  border: 1px solid light-dark(#c5e2d3, #636eb5);
+  box-shadow: 0 2px 5px rgb(8 12 34 / 12%), inset 0 1px rgb(255 255 255 / 8%);
+  pointer-events: none;
+}
+.auth-mode[data-register=true]::before { transform: translateX(100%); }
+.auth-mode button {
+  position: relative;
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: light-dark(#495d57, #b5b9d2);
+  cursor: pointer;
+}
+.auth-mode button:hover { color: var(--ink); }
+.auth-mode button[aria-pressed=true] { color: light-dark(#00683e, #fff); }
+.auth-mode button:disabled { cursor: wait; }
+@media (width < 768px) {
+  .auth-mode button { min-height: 44px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-mode::before { transition: transform 230ms cubic-bezier(.22,.8,.25,1); }
+  .auth-mode button { transition: color 160ms ease; }
+}

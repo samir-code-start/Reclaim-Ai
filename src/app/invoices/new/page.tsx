@@ -46,7 +46,7 @@ function SampleInvoices() {
       const buyer = seed.buyers.find(b => b.id === invoice.buyerId)!;
       const present = state.invoices.some(i => i.id === invoice.id);
       return <button key={invoice.id} disabled={!saved}
-        className="flex w-full flex-wrap justify-between gap-2 rounded-lg border bg-white p-4 text-left hover:border-emerald-600"
+        className="grid w-full items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-left text-sm hover:border-[var(--accent)] lg:grid-cols-[1fr_10rem_8rem]"
         onClick={() => {
           if (!present) {
             const issue = addInvoice({...invoice, status:"unconfirmed"},
@@ -56,9 +56,14 @@ function SampleInvoices() {
           }
           router.push("/buyer/" + buyer.id);
         }}>
-        <span>{invoice.invoiceNumber} · {buyer.name}</span>
-        <span>{invoice.invoiceDate} · {formatInrPaise(invoice.principalPaise)}</span>
-        <strong className="text-emerald-800">{present ? "View case" : "Add for review"}</strong>
+        <span className="font-semibold">{buyer.name}
+          <span className="mt-1 block text-xs font-normal text-slate-600">{invoice.invoiceNumber}</span>
+        </span>
+        <span className="flex justify-between gap-2 tabular-nums lg:flex-col-reverse lg:gap-1 lg:text-right">
+          <span className="text-xs text-slate-600">{invoice.invoiceDate}</span>
+          <span className="font-semibold">{formatInrPaise(invoice.principalPaise)}</span>
+        </span>
+        <strong className="entry-accent font-semibold lg:text-right">{present ? "View case" : "Add for review"}</strong>
       </button>;
     })}
   </section>;
