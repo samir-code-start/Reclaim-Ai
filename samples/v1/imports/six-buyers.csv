@@ -1,0 +1,11 @@
+buyer_name,invoice_number,invoice_date,delivery_date,acceptance_date,principal_paise,has_written_agreement,agreed_credit_days
+Aarav Industrial Fabricators Pvt. Ltd.,RCL/26-27/001,2026-08-01,2026-08-01,2026-08-02,11800000,yes,30
+Aarav Industrial Fabricators Pvt. Ltd.,RCL/26-27/002,2026-08-20,2026-08-20,2026-08-21,7670000,yes,30
+Aarav Industrial Fabricators Pvt. Ltd.,RCL/26-27/003,2026-09-05,2026-09-05,2026-09-06,5310000,yes,30
+BluePeak Food Processing LLP,RCL/26-27/004,2026-10-10,2026-10-10,2026-10-11,9440000,yes,30
+BluePeak Food Processing LLP,RCL/26-27/005,2026-11-01,2026-11-01,2026-11-02,4248000,yes,30
+Crestline Packaging Industries,RCL/26-27/006,2026-11-20,2026-11-20,2026-11-21,6136000,no,
+Deccan Auto Systems Pvt. Ltd.,RCL/26-27/007,2026-11-01,2026-11-01,,10738000,yes,30
+ForgeWorks Engineering,RCL/26-27/009,2026-12-01,2026-12-01,2026-12-02,5546000,yes,13
+Horizon Retail Systems,RCL/26-27/011,2026-09-01,2026-09-01,2026-09-02,14750000,yes,30
+Crestline Packaging Industries,RCL/26-27/012,2026-12-05,2026-12-05,2026-12-06,2124000,yes,30
