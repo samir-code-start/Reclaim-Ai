@@ -1,128 +1,132 @@
+import { engineSettings } from "@/lib/store";
+import { authorizedSnapshot } from "@/lib/workspace-server";
+import { computeBuyerCase, todayIstIso } from "@/engine";
+import { buildDraftContext } from "@/lib/draft-context";
+import { buildBuyerMemory } from "@/engine/memory";
 import { NextResponse } from "next/server";
-import {
-  ALLOWED_PLACEHOLDERS,
-  buildPlaceholderMap,
-  checkRenderedDraft,
-  fillPlaceholders,
-} from "@/lib/guards";
-import { generateStructuredJson } from "@/lib/llm";
+import { z } from "zod";
+import { requireServerAuth } from "@/lib/firebase/admin";
+import { generateStructuredJson, logAiTelemetry } from "@/lib/llm";
+import { reserveAiCall } from "@/lib/rate-limit";
 import { DRAFTER_PROMPT_VERSION, buildEmailDraftPrompt } from "@/lib/prompts";
-import { EmailDraftRequestSchema, LlmDraftOutputSchema } from "@/lib/schemas";
-import { buildFallbackTemplate } from "@/lib/templates";
+import { EmailDraftRequestSchema } from "@/lib/schemas";
+import { renderPrincipalDraft } from "@/lib/templates";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
+const choice = z.object({ request: z.enum(["date", "schedule", "reconcile", "promise_followup", "dispute_check"]) }).strict();
+
 export async function POST(req: Request) {
-  try {
-    const rawBody = await req.json();
-    const parsed = EmailDraftRequestSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "INVALID_REQUEST", details: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+  const auth = await requireServerAuth();
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const parsed = EmailDraftRequestSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "INVALID_REQUEST" }, { status: 400 });
+  const input = parsed.data;
+  const state = await authorizedSnapshot(req, auth.user);
+  const buyer = state?.buyers.find((b) => encodeURIComponent(b.id) === req.headers.get("x-reclaim-buyer"));
+  if (!state || !buyer) return NextResponse.json({ error: "Workspace unavailable" }, { status: 403 });
+  const current = computeBuyerCase(
+    buyer,
+    state.invoices,
+    state.payments,
+    state.profile,
+    state.settings.asOfOverride ?? todayIstIso(),
+    engineSettings(state),
+  );
+  const memory = buildBuyerMemory(
+    current,
+    state.historyEvents ?? [],
+    state.facts ?? [],
+    current.asOf,
+  );
+  const expected = EmailDraftRequestSchema.safeParse(
+    buildDraftContext(
+      current,
+      state.profile.name,
+      input.channel,
+      input.customNote,
+      input.memorySignals ? memory.draftSignals : undefined,
+    ),
+  );
+  if (!expected.success || JSON.stringify(expected.data) !== JSON.stringify(input)) {
+    return NextResponse.json({ error: "Review current buyer records" }, { status: 409 });
+  }
+  const standard = renderPrincipalDraft(input);
+  if (input.channel === "whatsapp") {
+    return NextResponse.json({ ...standard, source: "fallback", label: "WhatsApp template" });
+  }
 
-    const input = parsed.data;
-    const placeholderMap = buildPlaceholderMap(input);
-
-    const systemPrompt = buildEmailDraftPrompt({
-      stage: input.stage,
-      channel: input.channel,
-      hasExposure43Bh: input.hasExposure43Bh,
-      allowedPlaceholders: [...ALLOWED_PLACEHOLDERS],
-      hasPartialPayment: Boolean(input.partialPaidFormatted),
-      hasMissingAcceptanceProof: Boolean(input.hasMissingAcceptanceProof),
-      isUnresponsive: Boolean(input.isUnresponsive),
-      customNote: input.customNote,
-    });
-
-    const contextSummary = [
-      `Draft a personalized stage ${input.stage} ${input.channel} follow-up.`,
-      `Buyer has ${input.invoiceCount} overdue invoice(s) under: ${input.creditTermsSummary}.`,
-      input.partialPaidFormatted
-        ? `They already made a partial payment of {{partial_paid}} on {{last_payment_date}} — acknowledge and thank them.`
-        : "",
-      input.hasMissingAcceptanceProof
-        ? `Acceptance/GRN proof is missing — politely ask them to confirm the receipt date.`
-        : "",
-      input.isUnresponsive
-        ? `They have not responded to earlier reminders.`
-        : "",
-      input.customNote ? `Extra user context: "${input.customNote}"` : "",
-      `Remember: use ONLY placeholders (${ALLOWED_PLACEHOLDERS.join(", ")}) for all amounts, dates, day counts, invoice numbers, and names. Never write digits for rupees or dates directly.`,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    const userText = contextSummary;
-
-    // Attempt AI draft (up to 1 internal retry inside generateStructuredJson)
-    const aiResult = await generateStructuredJson({
-      systemPrompt,
-      userText,
-      schema: LlmDraftOutputSchema,
-      timeoutMs: Number(process.env.LLM_REQUEST_TIMEOUT_MS ?? 25000),
-      maxRetries: 1,
-    });
-
-    if (aiResult.ok) {
-      const subject = fillPlaceholders(aiResult.data.subject, placeholderMap);
-      const body = fillPlaceholders(aiResult.data.templateBody, placeholderMap);
-      const guard = checkRenderedDraft(
-        `${subject}\n${body}`,
-        placeholderMap,
-        `${aiResult.data.subject}\n${aiResult.data.templateBody}`,
-      );
-
-      if (guard.passed) {
-        return NextResponse.json({
-          source: "ai",
-          label: "AI draft · Grounding guard passed",
-          model: aiResult.model,
-          promptVersion: DRAFTER_PROMPT_VERSION,
-          subject,
-          body,
-          guard,
-        });
-      }
-
-      // If AI violated grounding guard, transparently fall back to deterministic template
-      const fallbackTpl = buildFallbackTemplate(input);
-      const fbSubject = fillPlaceholders(fallbackTpl.subject, placeholderMap);
-      const fbBody = fillPlaceholders(fallbackTpl.templateBody, placeholderMap);
-      const fbGuard = checkRenderedDraft(`${fbSubject}\n${fbBody}`, placeholderMap, fallbackTpl.templateBody);
-
-      return NextResponse.json({
-        source: "fallback",
-        label: "Template result (AI draft blocked by grounding guard)",
-        reason: "GUARD_BLOCKED",
-        blockedTokens: guard.unverifiedTokens,
-        subject: fbSubject,
-        body: fbBody,
-        guard: fbGuard,
-      });
-    }
-
-    // Honest fallback when Gemini is unavailable / rate-limited / no key
-    const fallbackTpl = buildFallbackTemplate(input);
-    const fbSubject = fillPlaceholders(fallbackTpl.subject, placeholderMap);
-    const fbBody = fillPlaceholders(fallbackTpl.templateBody, placeholderMap);
-    const fbGuard = checkRenderedDraft(`${fbSubject}\n${fbBody}`, placeholderMap, fallbackTpl.templateBody);
-
-    return NextResponse.json({
-      source: "fallback",
-      label: "Template result (AI unavailable)",
-      reason: aiResult.reason,
-      subject: fbSubject,
-      body: fbBody,
-      guard: fbGuard,
-    });
-  } catch {
+  const quota = await reserveAiCall(auth.user.uid);
+  if (!quota.allowed) {
+    if (quota.reason==="STORE_UNAVAILABLE") return Response.json(
+      {source:"fallback",reason:"STORE_UNAVAILABLE",message:"Online reader unavailable. Use local tools."},{status:503});
+    logAiTelemetry({ route: "/api/drafts/email", task: "drafter", outcome: "blocked", reason: quota.reason });
     return NextResponse.json(
-      { error: "SERVER_ERROR", message: "Could not generate draft." },
-      { status: 500 },
+      {
+        ...standard,
+        source: "fallback",
+        label: "Standard template · daily AI limit reached",
+        reason: "RATE_LIMITED",
+      },
+      { status: 429 },
     );
   }
+
+  // Only a bounded choice crosses the writer boundary. Facts always come from the same renderer.
+  const result = await generateStructuredJson({
+    task: "drafter",
+    systemPrompt: buildEmailDraftPrompt(input),
+    userText: JSON.stringify({
+      stage: input.stage,
+      multiple: input.invoiceCount > 1,
+      paid: Boolean(input.partialPaidFormatted),
+      missingProof: input.hasMissingAcceptanceProof,
+      tone: ["warm", "formal", "concise"].includes(input.customNote) ? input.customNote : "standard",
+      memory: input.memorySignals ?? memory.draftSignals,
+    }),
+    schema: choice,
+    timeoutMs: 15000,
+    splitDeadline: true,
+    maxRetries: 1,
+    maxTotalAttempts: 3,
+    maxOutputTokens: 512,
+    temperature: 0.2,
+  }).catch(() => null);
+
+  const selected = choice.safeParse(result?.ok ? result.data : null);
+  if (result?.ok && selected.success) {
+    const draft = renderPrincipalDraft(input, selected.data.request);
+    if (draft.guard.passed) {
+      logAiTelemetry({
+        route: "/api/drafts/email",
+        task: "drafter",
+        model: result.model,
+        outcome: "ok",
+        latencyMs: result.latencyMs,
+        fallbackUsed: result.fallbackUsed,
+      });
+      return NextResponse.json({
+        ...draft,
+        source: "ai",
+        label: "AI-selected request · verified template",
+        model: result.model,
+        promptVersion: DRAFTER_PROMPT_VERSION,
+      });
+    }
+  }
+  logAiTelemetry({
+    route: "/api/drafts/email",
+    task: "drafter",
+    outcome: "fallback",
+    reason: result && !result.ok ? result.reason : "GUARD_BLOCKED",
+    latencyMs: result?.latencyMs,
+    fallbackUsed: result?.fallbackUsed,
+  });
+  return NextResponse.json({
+    ...standard,
+    source: "fallback",
+    label: "Standard template · AI unavailable or output rejected",
+    reason: result && !result.ok ? result.reason : "GUARD_BLOCKED",
+  });
 }

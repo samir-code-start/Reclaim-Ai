@@ -19,7 +19,7 @@ export const DEFAULT_SUPPLIER_PROFILE: SupplierProfile = {
 };
 
 /**
- * Loads the curated Judge Demo Invoice Pack (reclaim_judge_demo_compact_invoice_pack.pdf):
+ * Loads the synthetic invoice images documented in samples/v1/README.md:
  * 8 distinct synthetic buyers across 8 states, 12 invoices, and 2 partial payments.
  * STRICTLY RAW INPUTS ONLY — zero pre-computed due dates, interest, stage, or priority!
  * Designed for reproducible judge results as of 2026-12-22.
@@ -121,7 +121,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 118,000.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO AIF/PO/118)",
       },
-      sourceFileName: "demo-01-rcl-001.pdf",
+      sourceFileName: "demo-01-rcl-001.png",
       createdAt: asOf,
     },
     {
@@ -144,7 +144,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 76,700.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO AIF/PO/124)",
       },
-      sourceFileName: "demo-02-rcl-002.pdf",
+      sourceFileName: "demo-02-rcl-002.png",
       createdAt: asOf,
     },
     {
@@ -167,7 +167,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 53,100.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO AIF/PO/131)",
       },
-      sourceFileName: "demo-03-rcl-003.pdf",
+      sourceFileName: "demo-03-rcl-003.png",
       createdAt: asOf,
     },
     {
@@ -190,7 +190,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 94,400.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO BFP/PO/207)",
       },
-      sourceFileName: "demo-04-rcl-004.pdf",
+      sourceFileName: "demo-04-rcl-004.png",
       createdAt: asOf,
     },
     {
@@ -213,7 +213,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 42,480.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO BFP/PO/219)",
       },
-      sourceFileName: "demo-05-rcl-005.pdf",
+      sourceFileName: "demo-05-rcl-005.png",
       createdAt: asOf,
     },
     {
@@ -236,7 +236,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 61,360.00",
         hasWrittenAgreement: "No written agreement; 15-day default",
       },
-      sourceFileName: "demo-06-rcl-006.pdf",
+      sourceFileName: "demo-06-rcl-006.png",
       createdAt: asOf,
     },
     {
@@ -258,7 +258,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 107,380.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO DAS/PO/055)",
       },
-      sourceFileName: "demo-07-rcl-007.pdf",
+      sourceFileName: "demo-07-rcl-007.png",
       createdAt: asOf,
     },
     {
@@ -281,7 +281,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 28,320.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO EOS/PO/301)",
       },
-      sourceFileName: "demo-08-rcl-008.pdf",
+      sourceFileName: "demo-08-rcl-008.png",
       createdAt: asOf,
     },
     {
@@ -304,7 +304,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 55,460.00",
         agreedCreditDays: "Payment Terms: Net 13 Days (PO FWE/PO/411)",
       },
-      sourceFileName: "demo-09-rcl-009.pdf",
+      sourceFileName: "demo-09-rcl-009.png",
       createdAt: asOf,
     },
     {
@@ -327,7 +327,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 80,240.00",
         agreedCreditDays: "Payment Terms: Net 36 Days (PO GLE/PO/090)",
       },
-      sourceFileName: "demo-10-rcl-010.pdf",
+      sourceFileName: "demo-10-rcl-010.png",
       createdAt: asOf,
     },
     {
@@ -350,7 +350,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 147,500.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO HRS/PO/512)",
       },
-      sourceFileName: "demo-11-rcl-011.pdf",
+      sourceFileName: "demo-11-rcl-011.png",
       createdAt: asOf,
     },
     {
@@ -373,7 +373,7 @@ export function buildSampleSeed(asOf: IsoDate = todayIstIso()): SeedData {
         principalPaise: "Grand Total Rs. 21,240.00",
         agreedCreditDays: "Payment Terms: Net 30 Days (PO CPI/PO/102)",
       },
-      sourceFileName: "demo-12-rcl-012.pdf",
+      sourceFileName: "demo-12-rcl-012.png",
       createdAt: asOf,
     },
   ];

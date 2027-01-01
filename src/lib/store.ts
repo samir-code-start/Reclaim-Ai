@@ -1,9 +1,11 @@
-"use client";
-
+import { currentFacts } from "@/engine/promises";
+import { policyVersion } from "@/engine/policy";
+import type { HistoryEvent } from "@/engine/history";
+import type { RateSource,EngineSettings } from "@/engine/types";
 import { BANK_RATE_BPS } from "@/engine/constants";
 import { todayIstIso } from "@/engine/dates";
 import type { Buyer, Invoice, IsoDate, Payment, SupplierProfile } from "@/engine/types";
-import { DEFAULT_SUPPLIER_PROFILE, buildSampleSeed } from "./sample-seed";
+import { buildSampleSeed } from "./sample-seed";
 
 export interface JudgeChecklistState {
   loadedSample: boolean;
@@ -13,9 +15,27 @@ export interface JudgeChecklistState {
   draftedEmail: boolean;
 }
 
+export const defaultRate: RateSource = {source:"default",retrievedAt:null,effectiveDate:null,sourceUrl:null};
+
 export interface AppSettingsState {
+  rate?: RateSource;
+  policyVersion?:string;
+  invoiceReader?: import("./invoice-reader").InvoiceReader;
   asOfOverride: IsoDate | null;
   bankRateBps: number;
+}
+
+export interface WorkspaceFact {
+  reply?: import("./replies").ReplyReview;
+  id:string;
+  buyerId:string;
+  invoiceId?:string;
+  kind:"alias"|"registration"|"customerCode"|"site"|"contact"|"dispute"|"promise"|
+    "preference"|"evidence"|"acceptance"|"terms"|"draft"|"opened"|"markedSent";
+  value:string;
+  source:string;
+  review:"pending"|"confirmed"|"rejected";
+  businessDate:IsoDate;
 }
 
 export interface ReclaimState {
@@ -26,12 +46,27 @@ export interface ReclaimState {
   profile: SupplierProfile;
   buyers: Buyer[];
   invoices: Invoice[];
+  archivedBuyers?: Buyer[];
+  archivedInvoices?: Invoice[];
+  invoiceReviews?: { original: Invoice; decision: "corrected" | "rejected"; recordedAt: string }[];
   payments: Payment[];
+  facts?: WorkspaceFact[];
+  historyEvents?: HistoryEvent[];
   checklist: JudgeChecklistState;
 }
 
+// Shared by the UI and private draft verifier. The active projection contains
+// only the latest revision of each fact. A rejected objection has no effect.
+export function engineSettings(state:ReclaimState, asOf = state.settings.asOfOverride ?? todayIstIso()):EngineSettings {
+  return {
+    bankRateBps:state.settings.bankRateBps,
+    rate:state.settings.rate,
+    disputes:currentFacts(state.facts, asOf).filter(f=>f.kind==="dispute" && f.review==="confirmed")
+      .map(({buyerId,invoiceId,businessDate})=>({buyerId,invoiceId,businessDate})),
+  };
+}
+
 const STORAGE_VERSION = 1;
-const STORAGE_KEY = "reclaim_ai_mvp_state_v3";
 
 export function migrateState(raw: unknown): ReclaimState {
   if (!raw || typeof raw !== "object") return createEmptyState(false);
@@ -46,6 +81,7 @@ export function migrateState(raw: unknown): ReclaimState {
     settings: {
       ...base.settings,
       ...(parsed.settings ?? {}),
+      rate:parsed.settings?.rate,
     },
     profile: {
       ...base.profile,
@@ -58,6 +94,10 @@ export function migrateState(raw: unknown): ReclaimState {
   };
 }
 
+export const EMPTY_PROFILE: SupplierProfile = {
+  name: "", email: "", phone: "", supplierClass: "micro", isTrader: false, udyamRegistered: false,
+};
+
 export function createEmptyState(isJudgeMode: boolean = false): ReclaimState {
   return {
     version: 1,
@@ -66,8 +106,9 @@ export function createEmptyState(isJudgeMode: boolean = false): ReclaimState {
     settings: {
       asOfOverride: null,
       bankRateBps: BANK_RATE_BPS,
+      rate:defaultRate, policyVersion,
     },
-    profile: { ...DEFAULT_SUPPLIER_PROFILE },
+    profile: { ...EMPTY_PROFILE },
     buyers: [],
     invoices: [],
     payments: [],
@@ -81,60 +122,21 @@ export function createEmptyState(isJudgeMode: boolean = false): ReclaimState {
   };
 }
 
-export function loadState(): ReclaimState {
-  if (typeof window === "undefined") return createEmptyState(false);
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptyState(false);
-    return migrateState(JSON.parse(raw));
-  } catch {
-    return createEmptyState(false);
-  }
-}
-
-export function saveState(state: ReclaimState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors in demo mode
-  }
-}
-
-export function clearState(): ReclaimState {
-  const empty = createEmptyState(false);
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-      window.localStorage.removeItem("reclaim_ai_mvp_state_v2");
-      window.localStorage.removeItem("reclaim_ai_mvp_state_v1");
-    } catch {
-      // Ignore
-    }
-  }
-  return empty;
-}
-
 export function mergeSampleData(current: ReclaimState): ReclaimState {
   const seed = buildSampleSeed(current.settings.asOfOverride ?? todayIstIso());
   const seedBuyerIds = new Set(seed.buyers.map((b) => b.id));
   const seedInvoiceIds = new Set(seed.invoices.map((i) => i.id));
   const seedPaymentIds = new Set(seed.payments.map((p) => p.id));
 
-  // Remove legacy sample/pdf/syn/demo seed records AND dedupe current seed IDs so reloading never duplicates rows
-  const isLegacySeed = (id: string) =>
-    id.startsWith("sample-") ||
-    id.startsWith("pdf-") ||
-    id.startsWith("syn-") ||
-    id.startsWith("demo-");
+  // Dedupe sample records strictly by provenance or exact current seed IDs (never arbitrary prefixes)
   const nonSampleBuyers = current.buyers.filter(
-    (b) => b.provenance !== "sample" && !isLegacySeed(b.id) && !seedBuyerIds.has(b.id),
+    (b) => b.provenance !== "sample" && !seedBuyerIds.has(b.id),
   );
   const nonSampleInvoices = current.invoices.filter(
-    (i) => i.provenance !== "sample" && !isLegacySeed(i.id) && !seedInvoiceIds.has(i.id),
+    (i) => i.provenance !== "sample" && !seedInvoiceIds.has(i.id),
   );
   const nonSamplePayments = current.payments.filter(
-    (p) => p.provenance !== "sample" && !isLegacySeed(p.id) && !seedPaymentIds.has(p.id),
+    (p) => p.provenance !== "sample" && !seedPaymentIds.has(p.id),
   );
 
   const next: ReclaimState = {
@@ -150,13 +152,12 @@ export function mergeSampleData(current: ReclaimState): ReclaimState {
       loadedSample: true,
     },
   };
-  saveState(next);
   return next;
 }
 
 export function uid(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+    return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
