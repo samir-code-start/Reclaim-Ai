@@ -1,0 +1,38 @@
+# Workspace migration and recovery
+
+Use synthetic records in a disposable development database. The application uses the publishable key with the signed-in user's Firebase ID token. The server also verifies its session cookie and the token subject. Configure the corresponding Firebase third-party project in Supabase. Only expose the public API schema. Keep the ledger schema private. Never use a service key in the client or the application proxy. Confirm project binding, expiry, role mapping, session revocation and the database grants with test accounts before considering any live use.
+
+## Protection of Existing Live Workspaces & Additive Migration Rule
+
+- Prior read-only SQL verification (`docs/PROJECT_STATE.md`, 31 Dec 2026) confirmed **3 existing live rows** in `public.reclaim_workspaces` with RLS enabled (`own_workspace` policy) and no `public.reclaim_ledger(text, jsonb)` function.
+- **Keep the active database strictly read-only** until explicitly authorised by the owner.
+- **Never apply `202612310001_auditable_ledger.sql` directly on the active database:** it drops `own_workspace` and revokes access to `public.reclaim_workspaces`. Note also that `ledger.apply()` line 102 rejects snapshots where `facts` is omitted (`jsonb_typeof(s->'facts') <> 'array'`), even though `ReclaimState.facts` is optional in `src/lib/store.ts`.
+- Any history enhancement must use a **strictly additive, backward-compatible migration** (keeping `public.reclaim_workspaces` intact) with atomic workspace + history writes and idempotent baseline backfill.
+- **Mandatory gate before any approved live migration touching the 3 existing live workspaces:**
+  1. Encrypted backup exported and stored privately.
+  2. Rehearsal on an isolated disposable copy of the 3 workspaces.
+  3. Exact record-count and financial-balance reconciliation (buyers, invoices, receipts, facts, open/overdue principal totals at fixed dates).
+  4. Strict owner-UID verification across all 3 rows (`owner_id` matches Firebase `sub`, cross-account denied).
+  5. Tested rollback restoring pre-migration state cleanly with zero data loss.
+
+## Roles and data boundaries
+
+- Every password account owns one workspace. Sharing, member grants and switching to another account's workspace are disabled.
+- Personal mode uses only `202612290001_private_workspaces.sql`. Row-level security binds owner_id to the Firebase subject. Each row holds the latest snapshot up to 4 MiB. The app checks the expected revision and last operation for concurrent writes and retries. This mode has no immutable operation history.
+- The remaining ledger procedures apply only to installations using the auditable ledger. The ledger migration revokes personal table access. For migrated databases install `202612310002_personal_ledger.sql` before enabling `RECLAIM_STORAGE=ledger` to restrict the RPC to owner reads and saves. Never switch storage backends to recover from a failed request.
+- Judge data stays in per-session storage. Do not import records from local storage on sign-in. A switch drops the client, in-memory forms, comparison and pending requests. Refresh discards the tab's unsaved changes only after confirmation. In ledger mode a stale write remains in `ledger.operations` with its actor, expected revision and proposed snapshot. Compare with the latest confirmed projection and manually reapply reviewed changes. Never force a stale snapshot into storage.
+- Invoice versions retain the original references, field quotes, filename and fingerprint when supplied. Stable typed facts support references to evidence held by the supplier. Do not upload originals to shared buckets or use public links. No persistent binary storage is enabled. Before adding it, approve retention and require workspace membership on every object operation, including signed URL creation. An external handoff records a request to open the app. Only a separate user confirmation marks a message sent. Neither event is a receipt.
+
+## Stage and restore
+
+1. Obtain owner authorization for any real migration. Stop writes, take an encrypted backup, record the source revisions and restore it into an isolated database with restricted access. Run the original migration only when creating a new fixture database. Apply `202612310001_auditable_ledger.sql` to a copy that already contains the v1 table. This freezes authenticated access to v1. Leave the original table intact. Do not connect the new app to an old database.
+2. With a restricted operator connection, call `select ledger.stage($1)` for each verified owner. Bind the source owner ID. Staging checks the document and populates membership, history, receipts and allocations in one transaction. Invalid rows roll back. Hold failed migrations and incomplete or disputed evidence for owner review. Never fabricate missing facts or attach unknown browser data.
+3. Compare source and staged snapshots by ID, row counts, terms, profile, settings, invoice principal, receipt dates, references and each allocation. Compare computed cases at identical fixed dates before and after receipts with identical engine versions and settings. Verify no active reads of staged data. Take a second backup including the ledger, independently restore it and repeat the comparisons. The isolated example in `tests/ledger.test.ts` runs this drill using 7 and 8 December 2026.
+4. Record operator, backup location, owner sign-off, reconciliation and restore result in the protected change record. Only on success may the operator call `select ledger.activate($1,$2)` with the owner ID and original revision. Activation checks the staged state against the frozen source. Verify owner access and denial of former members and demo users from fresh sessions. Retain v1 as a read-only rollback source.
+5. For rollback, stop writes, preserve both databases and reconcile every later operation, reversal, correction and access change against the source. Restore into a separate environment. Resolve differences with the owner, test access and compare fixed-date cases again before switching. Never point the old writer at a stale copy.
+
+## Operating policy pending owner approval
+
+Archive through versioned removal. Reverse allocated receipts separately first. Preserve all source versions, operation proposals, access changes and original evidence during disputes and holds. An authorized operator can archive a workspace by setting its status to `archived` in a controlled transaction after owner confirmation. This denies app access. Current CSV and case reports are scoped summaries. A complete owner export requires a verified request and a protected operator export of only that workspace's projection, versions, register, receipts, allocations, reversals, operations, membership, access log and frozen source. Check row counts, deliver through an approved secure channel and record receipt.
+
+Before accepting private records, agree retention periods by data class, backup frequency, recovery targets, who holds keys and a restore rehearsal schedule. Encrypt backups, separate operator access and rehearse restores on isolated infrastructure. Do not retain raw documents, prompts, ID tokens or contacts in diagnostics. No automatic purge is scheduled. For deletion, verify the owner's identity and scope, obtain explicit confirmation, offer an export, review evidence obligations and unresolved disputes with the owner and adviser, and document any required hold. Archive and revoke access first. Only after clearance should authorized operators erase scoped records and copies, account for backup expiry and prevent reintroduction during restoration. Provide the owner a completion or hold report. This procedure creates no automatic deletion or filing endpoint.
