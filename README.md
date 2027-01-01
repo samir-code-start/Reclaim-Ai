@@ -1,61 +1,25 @@
 <p align="center">
-  <img src="src/app/icon.svg" alt="" width="64" height="64">
+  <img src="src/app/icon.svg" width="64" height="64" alt="">
 </p>
 <h1 align="center">Reclaim AI</h1>
 <p align="center">
-  <strong>Know what’s overdue. Show the proof. Ask for the right amount.</strong><br>
-  Invoice recovery for Indian micro and small businesses.
+  <strong>Open-source invoice recovery for Indian micro and small businesses</strong>
 </p>
 <p align="center">
-  <a href="submission/Reclaim.webm"><img src="docs/icons/play.svg" width="18" height="18" alt=""> Watch the demo</a> &nbsp; · &nbsp;
-  <a href="#meeras-shop"><img src="docs/icons/invoice.svg" width="18" height="18" alt=""> See the example</a> &nbsp; · &nbsp;
-  <a href="#run-locally"><img src="docs/icons/terminal.svg" width="18" height="18" alt=""> Run locally</a> &nbsp; · &nbsp;
-  <a href="#engineering"><img src="docs/icons/code.svg" width="18" height="18" alt=""> Engineering</a>
+  See which invoices are overdue, check the evidence and prepare a payment reminder.
+</p>
+<p align="center">
+  <a href="submission/Reclaim.webm"><img src="docs/icons/play.svg" width="16" height="16" alt=""> Watch demo</a> &nbsp; · &nbsp;
+  <a href="#quickstart"><img src="docs/icons/terminal.svg" width="16" height="16" alt=""> Quickstart</a> &nbsp; · &nbsp;
+  <a href="#example"><img src="docs/icons/invoice.svg" width="16" height="16" alt=""> Example</a> &nbsp; · &nbsp;
+  <a href="#development"><img src="docs/icons/code.svg" width="16" height="16" alt=""> Development</a>
 </p>
 
-![Reclaim AI dashboard showing buyer priorities and the guided Crestline example with synthetic data](submission/media/02-dashboard.png)
+[![Reclaim AI dashboard showing which buyers to contact and why, using synthetic data](submission/media/02-dashboard.png)](submission/PRODUCT.md)
 
-## Meera’s shop
+## Quickstart
 
-**A customer owes Meera ₹82,600. How much should she ask for today?**
-
-Meera runs a small industrial supplies shop. She needs to pay her wholesaler before she can restock for the next order. Her ledger shows one balance for Crestline Packaging Industries, her invoices are in a folder, and the buyer’s latest promise is buried in a message.
-
-She wants to call before closing time. If she asks for the full balance, she risks chasing a regular customer for an invoice that still has two weeks of credit left.
-
-*Meera is fictional. The figures below come from the [synthetic demo records](src/lib/sample-seed.ts) as of 22 December 2026. All amounts are principal in Indian rupees.*
-
-| Crestline invoice | Evidence Meera checks | Open | Overdue |
-| :--- | :--- | ---: | ---: |
-| [RCL/26-27/006](public/sample-invoices/demo-06-rcl-006.png) | Accepted 21 Nov. No written terms recorded. The demo uses 15 days. | ₹61,360 | ₹61,360 |
-| [RCL/26-27/012](public/sample-invoices/demo-12-rcl-012.png) | Accepted 6 Dec with 30 days of written credit. Due 5 Jan 2027. | ₹21,240 | ₹0 |
-| **Total** | | **₹82,600** | **₹61,360** |
-
-Reclaim shows Meera the invoices behind the balance and leaves ₹21,240 out of the reminder. Then the buyer replies.
-
-> We’ll pay ₹50,000 on Friday.
-
-Meera confirms that Friday means **25 December**. The promise goes into the buyer’s history. The overdue balance stays at **₹61,360**.
-
-When Meera checks her bank statement and records a separate ₹10,000 receipt against invoice 006, Reclaim withdraws the earlier draft and asks her to review a new one. **₹51,360 is now overdue.** She has a specific question for the buyer.
-
-> Could you confirm when you’ll settle the remaining ₹51,360 on invoice RCL/26-27/006? I’ve recorded the ₹10,000 payment against it.
-
-*Illustrative wording. Meera reviews the message and decides whether to send it.*
-
-[See the invoice evidence](submission/media/04-evidence.png) · [Review the promise](submission/media/05-promise.png) · [Compare the first draft](submission/media/06-review.png) · [See the updated draft](submission/media/08-updated.png)
-
-## Why this matters
-
-India’s [Economic Survey 2025–26, chapter 8](https://www.indiabudget.gov.in/economicsurvey/doc/echapter.pdf#page=379) estimates that delayed payments tie up **₹8.1 lakh crore** across the MSME sector. For a shop like Meera’s, that delay can determine whether there’s stock on the shelf tomorrow.
-
-A [parliamentary committee report published on 11 March 2026](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2238242&lang=1&reg=3) recorded **2,56,892 applications** involving **₹55,244.31 crore** on the MSME Samadhaan portal. Those figures describe applications filed. They can include multiple claims from one business and do not measure the amount still unpaid.
-
-Reclaim focuses on the decision before a supplier escalates a dispute. Which invoice is late, what evidence supports the amount, and what has the buyer already said?
-
-## Run locally
-
-Use **Node.js 22 or newer** and npm. A clean checkout needs no account, API key or database for the demo. The first install downloads the dependencies.
+Run the synthetic demo with **Node.js 22+** and **npm**. You can skip account creation, database setup and API keys.
 
 ```sh
 git clone https://github.com/samir-code-start/Reclaim-Ai.git
@@ -64,90 +28,123 @@ npm ci --ignore-scripts
 npm run dev -- --hostname 127.0.0.1 --port 3001
 ```
 
-Open [Reclaim AI on your computer](http://127.0.0.1:3001) and select **Try Demo**.
+Open [Reclaim AI locally](http://127.0.0.1:3001), select **Try Demo**, then **View 22 Dec 2026** if prompted. Choose **Check Crestline evidence** to follow the example below.
 
-### Reproduce Meera’s case
+## Example
 
-1. Choose **View 22 Dec 2026** if prompted, then **Check Crestline evidence**. The reporting date matters because invoices age.
-2. Compare invoices 006 and 012. Check the acceptance dates and credit terms behind each calculation.
-3. Select **Read sample**, set **Exact date** to 25 Dec 2026 and choose **Confirm reply**. Verify that ₹61,360 remains overdue.
-4. Generate a follow-up. Check that only 006 appears in the message and tick the review box.
-5. Under payments, select 006, enter `10000` dated 22 Dec 2026 and choose **Record Payment**. Generate a fresh draft and check for ₹51,360.
+**Meera’s ledger shows ₹82,600 outstanding. How much should she ask for today?**
 
-[Step-by-step walkthrough](submission/PRODUCT.md) · [Browser test for this journey](tests/manual/phase_f.py)
+Meera runs an industrial supplies shop. She needs to pay her wholesaler before she can restock. Her customer, Crestline Packaging Industries, has two unpaid invoices with different payment terms. Sending a reminder for the full balance would mean asking a regular customer for ₹21,240 two weeks early.
 
-## Workspaces and privacy
+| Invoice | Payment terms | Due date | Open | Overdue |
+| :--- | :--- | :--- | ---: | ---: |
+| [RCL/26-27/006](public/sample-invoices/demo-06-rcl-006.png) | 15 days assumed | 6 Dec 2026 | ₹61,360 | ₹61,360 |
+| [RCL/26-27/012](public/sample-invoices/demo-12-rcl-012.png) | 30 days agreed in writing | 5 Jan 2027 | ₹21,240 | ₹0 |
+| **Total** | | | **₹82,600** | **₹61,360** |
 
-| Mode | How it works | Where records live |
-| :--- | :--- | :--- |
-| **Try Demo** | Synthetic invoices and fixed replies. No login, cloud AI or outgoing messages. | Temporary tab storage. Exit clears the demo. |
-| **Local dashboard** | Add invoices, review image text, enter PDF details manually and prepare follow-ups. | IndexedDB in the current browser profile. Clearing site data removes local records. |
-| **Personal account** | Sign in with Firebase email and password. Optional server features require separate configuration. | Supabase stores a workspace for each account. No shared buyer directory or team invitations. |
+*Meera is fictional. The [demo records](src/lib/sample-seed.ts) show principal as of 22 December 2026. Invoice 006 has no recorded written terms, so the demo uses its default payment period.*
 
-Use synthetic data when evaluating this prototype. Anyone with access to the same browser profile may be able to read local records. Keep real invoices, contact details and credentials out of issues, screenshots and test fixtures.
+Reclaim includes only invoice 006 in the reminder. Crestline replies, **“We’ll pay ₹50,000 on Friday.”** Meera confirms the date and saves the promise. The overdue amount stays at ₹61,360.
 
-## Engineering
-
-**AI suggests. Code calculates. You approve.**
-
-| Stage | What the application does | Source |
-| :--- | :--- | :--- |
-| Capture | Browser OCR suggests fields from images. The owner checks them against the document. Configured accounts can request Gemini extraction. | [Invoice entry](src/app/invoices/new/page.tsx) |
-| Calculate | TypeScript applies dates and receipts as of the selected day. Money is stored in integer paise and interest calculations use BigInt arithmetic. | [Clock](src/engine/clock.ts) · [Interest](src/engine/interest.ts) |
-| Prioritise | The dashboard ranks buyers and explains the score. The case view connects invoice evidence, payments and confirmed promises. | [Priority](src/engine/priority.ts) · [Buyer memory](src/engine/memory.ts) |
-| Draft | One eligible invoice set supplies the references, terms and amounts. Optional AI can select an email request from supported choices. Code renders the checked template. WhatsApp drafts stay local. | [Draft context](src/lib/draft-context.ts) · [Templates](src/lib/templates.ts) |
-| Review | A changed balance invalidates the previous approval. The owner checks the exact text and recipient before opening a messaging app. | [Handoff checks](src/lib/handoff.ts) · [Buyer case](src/app/buyer/%5Bid%5D/page.tsx) |
-
-> [!IMPORTANT]
-> Due dates, interest estimates and tax flags depend on the evidence and calculation assumptions. Have a qualified professional verify them before acting. Reclaim provides no legal or tax advice, sends no automatic messages and files no complaints.
+Later, Meera checks her bank statement and records a separate ₹10,000 receipt against 006. Reclaim keeps the original invoice, clears the old approval and recalculates the reminder. **Meera can now ask for ₹51,360** and show how she arrived at that figure.
 
 <details>
-<summary><strong>Configure optional account storage and AI</strong></summary>
+<summary><strong>Try the promise and partial payment yourself</strong></summary>
 
-1. Use a separate test project. Copy [`.env.example`](.env.example) to `.env.local` and set the app URL to your local origin. Keep server credentials out of Git and variables prefixed with `NEXT_PUBLIC_`.
-2. Enable email/password sign-in in Firebase. Set the Firebase web and Admin variables for the same project. Enable Firebase third-party authentication in Supabase and configure the Supabase URL and publishable key.
-3. For a **fresh** database with `RECLAIM_STORAGE=personal`, apply only the [private workspace migration](supabase/migrations/202612290001_private_workspaces.sql). The later ledger migration revokes direct table access. Read [storage operations](supabase/LEDGER_OPERATIONS.md) before changing an existing installation.
-4. For optional online analysis, configure the server-side model settings and `LLM_API_KEY`. Only request online processing for data you are authorised to share with the provider.
-5. Hosted AI requires `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` with Redis EVAL support for daily user and global limits. Production disables online calls when shared quota storage is unavailable. Local development can use process counters.
-
-Restart the server after changing configuration. Verify account isolation with separate synthetic accounts before relying on a hosted setup.
+1. [Check the evidence](submission/media/04-evidence.png) for both invoices. Compare the acceptance dates and credit terms.
+2. Select **Read sample**, set **Exact date** to 25 Dec 2026 and choose **Confirm reply**. [Review the promise](submission/media/05-promise.png) and check that ₹61,360 remains overdue.
+3. Generate a follow-up. Confirm that [the first draft](submission/media/06-review.png) refers only to 006, then tick the review box.
+4. Under payments, select 006, enter `10000` dated 22 Dec 2026 and choose **Record Payment**. [Check the receipt entry](submission/media/07-receipt.png).
+5. Generate a fresh draft. [The updated message](submission/media/08-updated.png) should show ₹51,360 and require a new review.
 
 </details>
 
-## Verification
+<details>
+<summary><strong>Why delayed payments matter in India</strong></summary>
+
+India’s [Economic Survey 2025–26, chapter 8](https://www.indiabudget.gov.in/economicsurvey/doc/echapter.pdf#page=379) estimates that delayed payments tie up **₹8.1 lakh crore** across the MSME sector.
+
+A [parliamentary committee release dated 11 March 2026](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2238242&lang=1&reg=3) reported **2,56,892 applications** involving **₹55,244.31 crore** on the MSME Samadhaan portal. Applications can include multiple claims from one business. These figures describe claims filed and cannot tell us how much remains unpaid.
+
+</details>
+
+## Features
+
+- **Invoice review** — Read images with browser OCR, check extracted fields against the source and confirm the details. Enter PDF details manually or use optional Gemini extraction in a configured account.
+- **Buyer history** — Review invoices, receipts and confirmed commitments together. See why a buyer appears in the dashboard’s priority list.
+- **Payment calculations** — Inspect the dates, assumptions and receipts behind overdue principal and estimated interest. View an earlier reporting date without including later payments.
+- **Email and WhatsApp** — Prepare a reminder from eligible invoices, review the exact wording and choose whether to send it yourself.
+
+> [!IMPORTANT]
+> This prototype does not send messages automatically or file complaints. Interest estimates, payment assumptions and tax flags need professional review before use.
+
+## Workspaces
+
+| Mode | Storage | Access |
+| :--- | :--- | :--- |
+| Try Demo | Synthetic records in the current tab, cleared on exit | No sign-in or cloud AI calls |
+| Local dashboard | IndexedDB in the current browser profile | Anyone with access to that profile |
+| Personal account | A separate Supabase workspace per account | Firebase email and password |
+
+Use synthetic data for evaluation. Clearing site data removes local records. Keep credentials, invoices and personal details out of public issues and screenshots.
+
+<details>
+<summary><strong>Configure personal accounts and optional AI</strong></summary>
+
+1. Copy [`.env.example`](.env.example) to `.env.local` in a separate test checkout. Set the app URL to your local origin. Never commit secrets or put server credentials in `NEXT_PUBLIC_` variables.
+2. Enable email/password sign-in in Firebase. Configure the web and Admin credentials for the same project. Enable Firebase third-party authentication in Supabase and set the Supabase URL and publishable key.
+3. For a fresh database with `RECLAIM_STORAGE=personal`, apply only the [private workspace migration](supabase/migrations/202612290001_private_workspaces.sql). The later ledger migration revokes direct table access. Read [storage operations](supabase/LEDGER_OPERATIONS.md) before changing an existing installation.
+4. For online analysis, configure the server-side model settings and `LLM_API_KEY`. Only submit data you have permission to share with the provider.
+5. Hosted AI requires `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` with Redis EVAL support for daily user and global limits. If shared quota storage is unavailable, production disables online calls. Local development can use process counters.
+
+Restart the server after configuration changes. Verify isolation with two synthetic accounts before relying on a hosted setup.
+
+</details>
+
+## Development
+
+Reclaim uses Next.js, React and TypeScript. The [calculation engine](src/engine/) runs independently of the UI, database and AI provider. It stores money in integer paise and uses BigInt arithmetic for [interest calculations](src/engine/interest.ts).
+
+The [draft builder](src/lib/draft-context.ts) selects the invoices and amounts. For signed-in email requests, AI can choose a supported request type. Code [renders the template](src/lib/templates.ts) and [checks the result](src/lib/handoff.ts) before review. Demo, local and WhatsApp drafts use local templates.
 
 ```sh
 npm test
 npm run typecheck
 npm run lint
 npm run build
-npm run start -- --hostname 127.0.0.1 --port 3216
 ```
 
-If a restricted environment blocks Turbopack’s local worker connections, use `npm run build -- --webpack` for the build step.
+<details>
+<summary><strong>Regression tests and browser walkthrough</strong></summary>
 
-With the production build running and Python Playwright and Microsoft Edge installed, run `python tests/manual/phase_f.py 3216` in a second terminal. The test checks the guided case and flags unexpected network calls.
-
-| Behaviour | Regression test |
+| Behaviour | Test |
 | :--- | :--- |
-| A future receipt cannot reduce an earlier balance | [Receipt dates](tests/receipt-date.test.ts) |
-| The reminder excludes invoices still within terms | [Draft scope](tests/draft-context.test.ts) |
-| A buyer’s message cannot create a receipt | [Reply review](tests/replies.test.ts) |
-| Interest conventions still awaiting accountant review | [Engine properties and skipped reference case](tests/engine-properties.test.ts) |
+| Later receipts leave past balances unchanged | [Receipt dates](tests/receipt-date.test.ts) |
+| Both channels exclude invoices still within terms | [Draft scope](tests/draft-context.test.ts) |
+| A buyer’s promise leaves the balance unchanged | [Reply review](tests/replies.test.ts) |
+| Reference interest amounts await accountant sign-off | [Skipped reference case](tests/engine-properties.test.ts) |
+
+If Turbopack cannot connect to its local workers, build with `npm run build -- --webpack`. Start the production build with `npm run start -- --hostname 127.0.0.1 --port 3216`.
+
+With Python Playwright and Microsoft Edge installed, run `python tests/manual/phase_f.py 3216` in another terminal. The [browser test](tests/manual/phase_f.py) exercises the Crestline example and flags unexpected network calls.
+
+</details>
 
 <details>
-<summary><strong>Packaging and release notes</strong></summary>
+<summary><strong>Packaging and release checks</strong></summary>
 
-Set `RECLAIM_WEB=1` before starting to exercise website mode. For optional standalone packaging, build with `RECLAIM_STANDALONE=1` and include the static and public assets with the generated server.
+Set `RECLAIM_WEB=1` before starting to exercise website mode. For standalone packaging, build with `RECLAIM_STANDALONE=1` and include the static and public assets with the generated server.
 
-Run `node scripts/export-source.mjs` to prepare a source copy under `.cache`. Review the files and media before sharing. Keep original development history containing private material private. See [research and release notes](submission/EVIDENCE.md) for the scope of previous checks.
+Run `node scripts/export-source.mjs` to prepare a source copy under `.cache`. Copy [the README icons](docs/icons/) into the export at `docs/icons/`, review media and exclude private development history before sharing. See [release notes](submission/EVIDENCE.md) for the scope of previous checks.
 
 </details>
 
 ## Contributing
 
-Start with a synthetic example, the expected result and a regression test. Keep the [calculation engine](src/engine/) independent of React, databases, network requests and AI models. Report sensitive issues privately to the maintainer.
+[Open an issue](https://github.com/samir-code-start/Reclaim-Ai/issues) with a synthetic example, the reporting date and the expected result. Include a regression test with fixes to financial calculations. Report sensitive issues privately to the maintainer.
 
 Built for [Irys Prove & Build, Challenge 02](https://hack2skill.com/event/irys_hackathon/). [Stateful Swarms](https://github.com/dl1683/irys-stateful-swarms) inspired the shared case history. Reclaim AI is an independent implementation.
 
-[MIT License](LICENSE) · [Open an issue](https://github.com/samir-code-start/Reclaim-Ai/issues)
+## License
+
+[MIT](LICENSE)
