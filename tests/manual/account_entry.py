@@ -1,5 +1,6 @@
 """Synthetic Firebase SDK responses and server sessions. Build with synthetic-only API key."""
 import sys
+from theme_picker import choose_theme
 from playwright.sync_api import sync_playwright, expect
 
 base = "http://127.0.0.1:" + str(int(sys.argv[1]))
@@ -62,11 +63,26 @@ with sync_playwright() as pw:
 
     ctx, session = profile()
     p = ctx.new_page()
+    for route in ["/login", "/"]:
+        p.goto(base+route)
+        p.set_viewport_size({"width":320, "height":800})
+        choose_theme(p, "dark")
+        switch = p.get_by_role("group", name="Account access")
+        for create in [True, False]:
+            option = switch.get_by_role("button",name="Create account" if create else "Sign in")
+            option.click()
+            expect(option).to_have_attribute("aria-pressed","true")
+            expect(p.locator("#auth-password")).to_have_attribute("autocomplete","new-password" if create else "current-password")
+            assert switch.evaluate("el => el.scrollWidth <= el.clientWidth")
+            assert option.evaluate("el => getComputedStyle(el).backgroundColor !== 'rgb(255, 255, 255)'")
+        p.emulate_media(reduced_motion="reduce")
+        assert switch.evaluate("el => getComputedStyle(el,'::before').transitionDuration === '0s'")
+        p.emulate_media(reduced_motion="no-preference")
     p.goto(base+"/")
     expect(p.get_by_role("heading",name="Welcome to Reclaim")).to_be_visible(timeout=45000)
     for width,theme in [(1220,"light"),(1242,"dark"),(360,"dark"),(768,"light")]:
         p.set_viewport_size({"width":width,"height":760})
-        p.get_by_label("Colour theme").select_option(theme)
+        choose_theme(p, theme)
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
         if len(sys.argv)>2:
             p.screenshot(path=sys.argv[2]+str(width)+".png",full_page=True)
@@ -100,6 +116,15 @@ with sync_playwright() as pw:
     p.get_by_role("button",name="Save Buyer").click()
     buyer = p.get_by_role("link",name="Alpha Synthetic",exact=True).first
     expect(buyer).to_be_visible()
+    for width in [320, 360, 1280]:
+        p.set_viewport_size({"width":width, "height":800})
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+    p.get_by_role("button",name="Quick view Alpha Synthetic").click()
+    preview = p.get_by_role("dialog",name="Buyer quick view")
+    expect(preview).to_contain_text("No invoices on this date.")
+    preview.get_by_role("button", name="Recent payments").click()
+    expect(preview).to_contain_text("No receipts as of this date.")
+    p.keyboard.press("Escape")
     expect(p.get_by_text("Revision 1",exact=True)).to_be_visible()
     p.reload()
     expect(buyer).to_be_visible()

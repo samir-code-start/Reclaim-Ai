@@ -1,6 +1,7 @@
 """Internal walkthrough against an isolated, credential-free production build."""
 import re
 import sys
+from theme_picker import choose_theme
 from time import monotonic
 from playwright.sync_api import sync_playwright, expect
 
@@ -14,7 +15,7 @@ with sync_playwright() as pw:
     p.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base+"/") and "/api/" not in r.request.url else r.abort())
     start = monotonic()
     p.goto(base+"/")
-    expect(p.get_by_label("Synthetic dashboard preview")).to_contain_text("Overdue principal")
+    expect(p.get_by_role("button",name="Try Demo")).to_be_visible()
     p.get_by_role("button",name="Try Demo").click()
     p.wait_for_url("**/dashboard")
     row = p.locator("article.priority-row").filter(has_text="Crestline Packaging Industries")
@@ -44,7 +45,7 @@ with sync_playwright() as pw:
     expect(p.locator("article.priority-row")).to_have_count(8)
     for width in [1440,768,767,360]:
         p.set_viewport_size({"width":width,"height":800})
-        p.get_by_label("Colour theme").select_option("dark" if width in [768,360] else "light")
+        choose_theme(p, "dark" if width in [768,360] else "light")
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
         field = p.get_by_label("Filter buyers")
         field.fill("absent buyer")
@@ -57,6 +58,12 @@ with sync_playwright() as pw:
         expect(dialog).to_be_visible()
         assert dialog.bounding_box()["width"] == (width if width<768 else 424)
         assert dialog.evaluate("d=>d.scrollWidth<=d.clientWidth")
+        dialog.locator("summary").click()
+        expect(dialog.get_by_text("Overdue age",exact=True)).to_be_visible()
+        dialog.get_by_role("button",name="Recent payments").click()
+        expect(dialog.get_by_role("link",name="/006")).to_have_count(0)
+        dialog.get_by_role("button",name="Supporting invoices").click()
+        expect(dialog.get_by_role("link",name="/006")).to_be_visible()
         for text in ["₹61,360.00","₹82,600.00","₹21,240.00","/006","/012","Next action","Recent payments"]:
             expect(dialog).to_contain_text(text)
         p.keyboard.press("Escape")

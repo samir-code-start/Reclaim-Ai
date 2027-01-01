@@ -1,5 +1,6 @@
 """Hosted synthetic release journey. Optional second argument saves walkthrough frames."""
 import sys, re
+from theme_picker import choose_theme
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -31,7 +32,7 @@ with sync_playwright() as pw:
         for w in [360,767,768,1440]:
             p.set_viewport_size({"width":w,"height":810})
             for mode in ["dark","light"]:
-                p.get_by_label("Colour theme").select_option(mode)
+                choose_theme(p, mode)
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"),(w,mode,p.url)
                 assert p.evaluate("getComputedStyle(document.documentElement).colorScheme")==mode
     checked=set()
@@ -92,7 +93,7 @@ with sync_playwright() as pw:
     layouts()
     links()
     shot("04-evidence",case)
-    p.get_by_label("Colour theme").select_option("dark")
+    choose_theme(p, "dark")
     p.emulate_media(media="print")
     assert p.evaluate("getComputedStyle(document.documentElement).colorScheme")=="light"
     expect(case).to_be_visible()
@@ -104,7 +105,7 @@ with sync_playwright() as pw:
     button("Confirm reply").click()
     expect(panel).to_contain_text("Upcoming")
     expect(case).to_contain_text("₹61,360.00")
-    p.get_by_label("Colour theme").select_option("light")
+    choose_theme(p, "light")
     generate=p.get_by_role("button",name=re.compile("Generate Stage"))
     generate.click()
     msg=p.get_by_label("Exact message")
