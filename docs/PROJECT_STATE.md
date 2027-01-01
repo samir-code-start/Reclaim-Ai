@@ -1,5 +1,32 @@
 # Reclaim AI — current project state
 
+## Account switch · 1 Jan 2027 · e88ce8c + working tree
+
+- F001–F002. Replaced the dark-mode white-on-white selection on /login and the separate homepage underline with one sliding control. Indigo in dark mode, green in light mode, no animation with reduced motion. Authentication handlers unchanged.
+- Passed `uv run --offline --no-project --with playwright python tests/manual/account_entry.py 3251` using simulated accounts, including both switches at 320 px. Inspected fresh Edge captures of both selections at 320 and 1280 px. `npm.cmd run typecheck`, `npm.cmd run lint` and `npm.cmd test` passed (224 passed, one existing skip). Live authentication and production build not exercised.
+
+## Shared workspace navigation · 1 Jan 2027 · e88ce8c + working tree
+
+- F056–F057. Added a collapsible desktop sidebar, grouped mobile navigation, buyer-case highlighting, search and account controls, and demo or personal save status. The light theme shares the homepage green for primary actions with mint accents. Dark mode keeps indigo. Fixed a scroll jump during theme selection. Presentation only.
+- Passed `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test` (224 passed, one existing accountant skip). Passed `uv run --offline --no-project --with playwright python tests/manual/theme_picker.py 3001 .cache/theme` and `uv run --offline --no-project --with playwright python tests/manual/visual_review.py 3001` for keyboard, scroll, search, sidebar, mobile drawer and contrast.
+- Ran `tests/manual/account_entry.py` with screenshot capture using `uv run --offline --no-project --with playwright python - 3251` in an isolated synthetic workspace. Registration, private dashboard, demo return, sign-out and expiry passed. Checked widths 320, 768 and 1280 px. Live accounts and production deployment were outside this pass.
+
+## Appearance picker · 1 Jan 2027 · e88ce8c + working tree
+
+- Shared homepage and workspace header (F001, F056). Light, Dark and System show sun, moon and monitor icons with a check on the active preference. Uses the existing browser preference and system colour scheme. No backend changes.
+- `uv run --offline --no-project --with playwright python tests/manual/theme_picker.py 3001 .cache/theme` and `uv run --offline --no-project --with playwright python tests/manual/visual_review.py 3001` passed in Edge. Covered 320 px and desktop picker visibility, keyboard dismissal, device preference changes, reload and demo navigation. `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test` passed with 224 tests and one existing skip. Live accounts and physical phones were not tested in this pass.
+
+## Visual review · 1 Jan 2027 · fix/hackathon-backend · e88ce8c + working tree
+
+- F056–F057, F063–F064 and account navigation. Fixed mobile buyer ordering, dashboard actions, signed-in header overflow at 320 px, drawer record visibility, sample invoice alignment and low contrast including the 43B(h) score. Presentation only. No backend or engine changes.
+- `uv run --offline --no-project --with playwright python tests/manual/visual_review.py 3001` reproduced the issues and passed after fixes. Checked dashboard, buyer, settings, sample invoices and About text in both themes. Ran `tests/manual/account_entry.py` with additional screenshot capture via `uv run --offline --no-project --with playwright python - 3251`. Synthetic sign-in flow passed at 320, 360 and 1280 px with no horizontal overflow.
+- `npm.cmd run typecheck`, `npm.cmd run lint` and `npm.cmd test` passed (224 tests, one existing accountant skip). No live account or production build used. Recheck on physical phones before release.
+
+## Buyer quick view · 1 Jan 2027 · fix/hackathon-backend · e88ce8c + working tree
+
+- F056–F057, F063–F064. Updated the shared dashboard drawer for signed-in and demo users. It separates overdue from total open, expands priority factors, switches between invoices and receipts, and keeps the case link visible. No backend or calculation changes.
+- `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test` passed (224 tests, one existing accountant skip). `uv run --offline --no-project --with playwright python tests/manual/account_entry.py 3251` passed with synthetic authentication. Ran the drawer portion of `tests/manual/phase_b.py` via `uv run --offline --no-project --with playwright python - 3001` at 1440, 768, 767 and 360 px. Both themes, score expansion, switching records, balances, Escape and focus restoration passed. Live accounts and the full release build were not exercised for this UI change.
+
 ## Welcome page and returning sessions · 1 Jan 2027 · fix/hackathon-backend · e88ce8c + working tree
 
 - F001–F005, A2–A3/B1. The responsive home page now includes sign-in, registration, Try Demo and a three-step guide in both themes. Successful authentication and restored verified sessions go directly to the existing dashboard. Signing out or losing the session requires authentication again. Local-only mode retains dashboard access.
