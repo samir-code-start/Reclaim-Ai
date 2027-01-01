@@ -1,5 +1,11 @@
 # Reclaim AI — current project state
 
+## About & data · 1 Jan 2027 · e88ce8c + working tree
+
+- F107. Redesigned the About page in both themes. The workflow, privacy explanation and six unverified assumptions are separate sections. Calculation details expand by keyboard or click. The rate example is labelled as a default. No backend, engine or account changes.
+- Passed `uv run --offline --no-project --with playwright python tests/manual/visual_review.py 3001` and `uv run --offline --no-project --with playwright python tests/manual/account_entry.py 3251`. Inspected demo and simulated personal pages at 320, 768, 1280 and 1366 px. Checked public navigation and keyboard expansion with the simulated profile via `uv run --offline --no-project --with playwright python - 3251`.
+- `npm.cmd run typecheck`, `npm.cmd run lint` and `npm.cmd test` passed (224 tests, one existing accountant skip). Live accounts and production build were not tested. Accountant verification remains open.
+
 ## Account switch · 1 Jan 2027 · e88ce8c + working tree
 
 - F001–F002. Replaced the dark-mode white-on-white selection on /login and the separate homepage underline with one sliding control. Indigo in dark mode, green in light mode, no animation with reduced motion. Authentication handlers unchanged.
