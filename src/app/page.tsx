@@ -1,146 +1,130 @@
 "use client";
 
-import React from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  Calculator,
-  CheckCircle2,
-  FileSearch,
-  MailCheck,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Calculator, CircleCheck, Eye, EyeOff, FileCheck2, FileText, Mail, Scale, Upload } from "lucide-react";
+import { ThemePicker } from "@/components/AppShell";
+import { AuthModeSwitch } from "@/components/AuthModeSwitch";
+import { useAuth } from "@/components/AuthProvider";
 import { useReclaim } from "@/components/ReclaimProvider";
+import "./welcome.css";
+
+const features = [
+  [Calculator,"Calculate clearly","Get due dates and interest estimates."],
+  [FileCheck2,"Verify evidence","Confirm invoice details from the file."],
+  [Mail,"Draft grounded follow-ups","Use the invoice and due figures."],
+  [CircleCheck,"Review before sending","Keep control with manual approval."],
+] as const;
+const steps = [
+  [Upload,"Upload invoice","Add your invoice file (PDF or image)."],
+  [FileText,"Confirm details","Check the key invoice and due date details."],
+  [Mail,"Prepare follow-up","Get a ready message with the relevant figures."],
+] as const;
+
+function Papers() {
+  return <svg className="papers" viewBox="0 0 170 164" fill="none" aria-hidden="true">
+    <g transform="rotate(11 85 82)" stroke="currentColor">
+      <rect x="14" y="55" width="92" height="106" rx="9" fill="currentColor" fillOpacity=".06" opacity=".32"/>
+      <path d="M48 12Q48 3 57 3H122L151 30V130Q151 139 142 139H57Q48 139 48 130Z" fill="currentColor" fillOpacity=".1" strokeOpacity=".32"/>
+      <path d="M122 3V24Q122 30 129 30H151" stroke="none" fill="currentColor" opacity=".18"/>
+      <path d="M68 42h39M68 62h67M68 76h67M68 90h41M68 104h26" strokeWidth="4" strokeLinecap="round" opacity=".43"/>
+    </g>
+  </svg>;
+}
 
 export default function LandingPage() {
-  const router = useRouter();
-  const { continueAsJudge, resetDemo, state } = useReclaim();
+  const auth=useAuth();
+  const {saved,toggleDemo}=useReclaim();
+  const router=useRouter();
+  const [register,setRegister]=useState(false);
+  const [visible,setVisible]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const email=useRef<HTMLInputElement>(null);
+  const returning=auth.judgeMode || Boolean(auth.user && auth.adminConfigured && auth.sessionSynced);
+  useEffect(()=>{
+    if (returning) router.replace("/dashboard");
+  },[returning,router]);
+  if (returning || auth.loading) return <p className="p-8 text-center" role="status">Opening Reclaim…</p>;
 
-  const handleJudgeWithSamples = () => {
-    continueAsJudge(true);
-    router.push("/dashboard");
-  };
-
-  const handleStartEmpty = () => {
-    resetDemo();
-    router.push("/dashboard");
-  };
-
-  return (
-    <div className="space-y-10 py-4 sm:py-8">
-      {/* Hero */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
-        <div className="max-w-3xl space-y-5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-            <Sparkles className="h-3.5 w-3.5" />
-            LARPATHON MVP · Pure Engine + Confirm Gate + Grounded AI
+  function choose(create:boolean) {
+    if (busy) return;
+    setRegister(create);
+    setVisible(false);
+    auth.clearError();
+    email.current?.focus();
+  }
+  async function submit(event:React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !auth.adminConfigured) return;
+    const data=new FormData(event.currentTarget);
+    setBusy(true);
+    const action=register ? auth.signUpWithEmail : auth.signInWithEmail;
+    try { await action(String(data.get("email")),String(data.get("password"))); }
+    finally { setBusy(false); }
+  }
+  return <div className="welcome">
+    <header><nav aria-label="Main">
+      <Link href="/" className="wordmark"><Scale strokeWidth={1.45} size={32}/>Reclaim AI</Link>
+      <Link href="/about">About</Link>
+      <ThemePicker/>
+      {auth.configured && <a className="accent" href="#auth-email" onClick={e=>{e.preventDefault();choose(false);}}>Sign in</a>}
+    </nav></header>
+    <main>
+      <div className="intro">
+        <section className="pitch">
+          <Papers/>
+          <span className="tag">Invoice recovery for Indian MSMEs</span>
+          <h1>Get paid what you are<br className="wide-break"/> owed, with proof.</h1>
+          <p>Track overdue invoices, verify the evidence and prepare accurate follow-ups for your business.</p>
+          <strong>{auth.configured ? "AI reads and drafts. The calculation engine does the math." : "Read invoices and prepare follow-ups on this device."}</strong>
+          <div className="actions">
+            <button className="primary" disabled={!saved || busy} onClick={toggleDemo}>Try Demo</button>
+            {auth.configured && <button className="accent" disabled={busy} onClick={()=>choose(true)}>Create an account</button>}
           </div>
-
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-            Get paid what you are owed,{" "}
-            <span className="text-emerald-600">with proof.</span>
-          </h1>
-
-          <p className="text-base leading-relaxed text-slate-600 sm:text-lg">
-            Delayed-payment recovery copilot for Indian micro and small suppliers under the MSMED Act.
-            AI reads invoices and drafts follow-ups — <strong>AI never does the math.</strong> Every due date,
-            compound interest figure, and Sec 43B(h) flag is computed deterministically in whole integer paise.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              onClick={handleJudgeWithSamples}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
-            >
-              <span>Continue as Judge &amp; Load Sample Data</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-
-            <button
-              onClick={handleStartEmpty}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
-            >
-              <span>Start Empty (Real User Flow)</span>
-            </button>
-
-            {state.buyers.length > 0 && (
-              <button
-                onClick={() => router.push("/dashboard")}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-emerald-700 hover:underline"
-              >
-                Resume current workspace ({state.buyers.length} buyers)
+        </section>
+        <section className="account" aria-labelledby="welcome-heading">
+          <h2 id="welcome-heading">Welcome to Reclaim</h2>
+          {auth.configured ? <>
+            <AuthModeSwitch register={register} disabled={busy} onChange={choose}/>
+            <form onSubmit={submit}>
+              <label htmlFor="auth-email">Email</label>
+              <input id="auth-email" name="email" ref={email} type="email" autoComplete="email" placeholder="Enter your email" required/>
+              <label htmlFor="auth-password">Password</label>
+              <div className="password">
+                <input key={String(register)} id="auth-password" name="password" required minLength={6}
+                  type={visible?"text":"password"} autoComplete={register?"new-password":"current-password"}
+                  placeholder={register?"At least 6 characters":"Enter your password"}/>
+                <button type="button" aria-label={visible?"Hide password":"Show password"} onClick={()=>setVisible(!visible)}>
+                  {visible?<EyeOff size={18}/>:<Eye size={18}/>}
+                </button>
+              </div>
+              {(auth.error || auth.adminConfigured===false) && <p role="alert">{auth.error || "Sign-in unavailable. Try the demo below."}</p>}
+              <button className="primary" type="submit" disabled={busy || !auth.adminConfigured}>
+                {busy?"Please wait…":register?"Create account":"Sign in"}
               </button>
-            )}
-          </div>
-
-          <p className="text-xs text-slate-500">
-            Zero sign-up required. Sample data inserts <strong>raw invoice inputs only</strong> — all interest,
-            stages, and priority scores are calculated live by the engine.
-          </p>
-        </div>
+            </form>
+          </> : <><p className="local-copy">Your private workspace is saved in this browser on this device.</p>
+            <Link className="primary" href="/dashboard">Open Dashboard</Link></>}
+          <div className="divider">or</div>
+          <button className="accent" aria-label="Explore synthetic workspace" disabled={!saved || busy} onClick={toggleDemo}>
+            {auth.configured?"Try demo without signing up":"Explore sample data"}
+          </button>
+          <p>Temporary workspace with synthetic sample data.</p>
+        </section>
+      </div>
+      <section className="benefits" aria-label="Features">
+        {features.map(([Icon,title,copy])=><div className="item" key={title}>
+          <i><Icon/></i><div><h3>{title}</h3><p>{copy}</p></div>
+        </div>)}
       </section>
-
-      {/* Core architectural soul */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <Calculator className="h-5 w-5 text-sky-600" />
-          <h2 className="mt-3 text-sm font-semibold text-slate-900">Deterministic Engine</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            Pure TypeScript in <code className="rounded bg-slate-100 px-1">BigInt</code> paise: 15d/45d clock,
-            Sec 16 interest (3× RBI rate = 18.75% p.a.), Sec 43B(h) flag, stage 0–4.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <FileSearch className="h-5 w-5 text-violet-600" />
-          <h2 className="mt-3 text-sm font-semibold text-slate-900">AI Extract + Confirm Gate</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            Upload PDF/PNG invoices to Gemini. Extracted fields start{" "}
-            <code className="rounded bg-slate-100 px-1">unconfirmed</code> and never affect totals until you verify.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <MailCheck className="h-5 w-5 text-emerald-600" />
-          <h2 className="mt-3 text-sm font-semibold text-slate-900">Grounded Email Guard</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            AI uses <code className="rounded bg-slate-100 px-1">{"{{placeholders}}"}</code> filled by code. A
-            checker blocks hallucinated rupees or dates. Review unlocks{" "}
-            <code className="rounded bg-slate-100 px-1">mailto:</code>.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <ShieldCheck className="h-5 w-5 text-amber-600" />
-          <h2 className="mt-3 text-sm font-semibold text-slate-900">Honest Disclaimers</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            Unverified legal conventions carry explicit{" "}
-            <code className="rounded bg-slate-100 px-1">UNVERIFIED</code> badges. Clean fallbacks whenever AI is unavailable.
-          </p>
-        </div>
+      <section className="how"><h2>How it works</h2>
+        <div className="steps">{steps.map(([Icon,title,copy],i)=><Fragment key={title}>
+          {i>0 && <ArrowRight size={22} aria-hidden="true"/>}
+          <div className="item"><i><Icon/></i><div><h3>{title}</h3><p>{copy}</p></div></div>
+        </Fragment>)}</div>
       </section>
-
-      {/* Judge quick guide */}
-      <section className="rounded-xl border border-slate-200 bg-slate-900 p-6 text-white">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-emerald-400">
-          60-Second Judge Walkthrough
-        </h2>
-        <div className="mt-4 grid gap-3 text-sm sm:grid-cols-5">
-          {[
-            "Click Continue as Judge to load sample invoices",
-            "Inspect ranked priorities & Stage 0–4 dashboard",
-            "Add / upload a sample PDF & confirm extracted fields",
-            "Open top buyer & record a partial payment live",
-            "Generate a guarded follow-up email & unlock mailto:",
-          ].map((step, i) => (
-            <div key={i} className="flex items-start gap-2 rounded-lg bg-white/5 p-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              <span className="text-xs leading-relaxed text-slate-200">{step}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+      <footer>Not legal advice. Verify with your CA.</footer>
+    </main>
+  </div>;
 }

@@ -22,7 +22,7 @@ export function computeNextFyEnd(iso: IsoDate): IsoDate {
  * Credit period: if written agreement -> min(agreedCreditDays, 45); else 15.
  * Written agreement with missing agreedCreditDays blocks calculation.
  */
-export function computeClock(invoice: Invoice, asOf: IsoDate): Calc<InvoiceClockResult> {
+export function computeClock(invoice: Invoice, asOf: IsoDate, disputed = false): Calc<InvoiceClockResult> {
   const baseDate = invoice.acceptanceDate ?? invoice.deliveryDate ?? invoice.invoiceDate;
   const baseSource: InvoiceClockResult["baseSource"] = invoice.acceptanceDate
     ? "acceptanceDate"
@@ -33,10 +33,15 @@ export function computeClock(invoice: Invoice, asOf: IsoDate): Calc<InvoiceClock
   const nextFyEndDate = computeNextFyEnd(asOf);
   const unverifiedNotes: string[] = [];
 
-  if (invoice.hasWrittenAgreement && (invoice.agreedCreditDays === null || !Number.isFinite(invoice.agreedCreditDays))) {
+  const assumed = baseSource !== "acceptanceDate";
+  if (assumed) unverifiedNotes.push("Acceptance missing. Review the assumed base from " + baseSource + ".");
+  const held=invoice.status!=="confirmed";
+  if (held || disputed || (invoice.hasWrittenAgreement && !Number.isSafeInteger(invoice.agreedCreditDays))) {
+    const reason = held ? "Awaiting confirmation. Calculations are on hold." : disputed ? "Objection recorded. Review the disputed dates and terms." :
+      "Written agreement marked true, but agreed credit days is missing.";
     return {
       value: {
-        baseDate,
+        baseDate, assumed, disputed, warningFyEnd:null,
         baseSource,
         creditDaysApplied: 0,
         cappedAt45: false,
@@ -45,13 +50,13 @@ export function computeClock(invoice: Invoice, asOf: IsoDate): Calc<InvoiceClock
         nextFyEndDate,
         daysOverdue: 0,
         blocked: true,
-        blockReason: "Written agreement marked true, but agreed credit days is missing.",
+        blockReason: reason,
       },
-      formula: "BLOCKED: written agreement requires agreedCreditDays",
+      formula: "BLOCKED · " + reason,
       inputs: {
         baseDate,
         baseSource,
-        hasWrittenAgreement: true,
+        hasWrittenAgreement: invoice.hasWrittenAgreement,
         agreedCreditDays: invoice.agreedCreditDays,
         asOf,
       },
@@ -83,7 +88,7 @@ export function computeClock(invoice: Invoice, asOf: IsoDate): Calc<InvoiceClock
 
   return {
     value: {
-      baseDate,
+      baseDate, assumed, disputed, warningFyEnd:computeNextFyEnd(appointedDueDate),
       baseSource,
       creditDaysApplied,
       cappedAt45,
@@ -106,4 +111,19 @@ export function computeClock(invoice: Invoice, asOf: IsoDate): Calc<InvoiceClock
     },
     unverifiedNotes,
   };
+}
+
+// The comparison uses invoice date when acceptance is absent, even if delivery exists.
+export function referenceClocks(invoice: Invoice, asOf: IsoDate, disputed: boolean) {
+  const input = {...invoice, deliveryDate:null};
+  const assumedDays = invoice.hasWrittenAgreement && invoice.agreedCreditDays === null;
+  const warning = computeClock({...input, agreedCreditDays:assumedDays ? 45 : invoice.agreedCreditDays},asOf,disputed);
+  const recovery = computeClock({...input,hasWrittenAgreement:true,agreedCreditDays:45},asOf,disputed);
+  if (!recovery.value.blocked) {
+    recovery.formula = "Reference recovery · " + recovery.value.baseDate + " + fixed 45 days = " + recovery.value.appointedDueDate;
+    recovery.inputs = {baseDate:recovery.value.baseDate,baseSource:recovery.value.baseSource,asOf,fixedDays:45};
+    recovery.value.warningFyEnd = warning.value.warningFyEnd;
+    if (assumedDays) recovery.unverifiedNotes.push("Missing written days assumed to be 45 for the comparison only.");
+  }
+  return {recovery, warning};
 }

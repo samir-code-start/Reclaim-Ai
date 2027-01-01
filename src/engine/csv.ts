@@ -1,10 +1,18 @@
 import { isValidIsoDate } from "./dates";
+import { parseRupeesToPaise } from "./format";
 import type { BuyerCaseResult, IsoDate, Paise } from "./types";
 
 export const CSV_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
 export const CSV_MAX_ROWS = 2000;
 
+export const CSV_TEMPLATE = "buyer_name,invoice_number,invoice_date,amount_rupees,buyer_gstin,buyer_email,buyer_phone,delivery_date,acceptance_date,has_written_agreement,agreed_credit_days";
+
+function calendar(raw: string) {
+  return raw.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
+}
+
 export interface ParsedCsvInvoiceRow {
+  conflict?: string;
   rowNumber: number;
   buyerName: string;
   buyerEmail: string;
@@ -29,6 +37,7 @@ export interface CsvImportResult {
   accepted: ParsedCsvInvoiceRow[];
   rejected: RejectedCsvRow[];
   rejectedCsv: string;
+  warnings?: string[];
 }
 
 function splitCsvLine(line: string): string[] {
@@ -126,6 +135,24 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
 
   const headers = splitCsvLine(rawLines[0] ?? "");
   const normHeaders = headers.map(normKey);
+  const warnings: string[] = [];
+  const groups = [
+    ["buyername","buyer","company","customer"], ["buyeremail","email"], ["buyerphone","buyerwhatsapp","phone","mobile"],
+    ["buyergstin","gstin"], ["invoicenumber","invoiceno","invno","invoice"], ["invoicedate","date"],
+    ["deliverydate","delivery"], ["acceptancedate","acceptance","grndate"],
+    ["amountrupees","amount","principal","principalrupees","total","principalpaise","paise"],
+    ["haswrittenagreement","writtenagreement","written"], ["agreedcreditdays","creditdays","termsdays"],
+  ];
+  const unknown = headers.filter(h => !groups.flat().includes(normKey(h)));
+  const problem = normHeaders.some(h => /paid|payment|receipt|status|outstanding|balance|creditnote|settled|collected/i.test(h))
+    ? "Report, receipt or status columns cannot be imported safely. Reconcile against original invoices and record receipts separately."
+    : new Set(normHeaders).size !== headers.length || groups.some(g => g.filter(h => normHeaders.includes(h)).length > 1)
+      ? "Repeated or ambiguous columns. Provide only one column for each field." : "";
+  if (problem) {
+    const rejected = [{ rowNumber: 1, reason: problem, raw: {} }];
+    return { accepted: [], rejected, rejectedCsv: buildRejectedCsv(rejected,headers) };
+  }
+  if (unknown.length) warnings.push("Ignored columns: " + unknown.join(", "));
   const dataLines = rawLines.slice(1);
 
   if (dataLines.length > CSV_MAX_ROWS) {
@@ -137,7 +164,7 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
 
   const accepted: ParsedCsvInvoiceRow[] = [];
   const rejected: RejectedCsvRow[] = [];
-  const seenKeys = new Set<string>();
+  const seenKeys = new Map<string, ParsedCsvInvoiceRow>();
 
   for (let i = 0; i < dataLines.length; i++) {
     const rowNumber = i + 2;
@@ -147,14 +174,18 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
       raw[h] = cells[idx] ?? "";
     });
 
+    if (cells.length !== headers.length || ((dataLines[i]?.match(/"/g)?.length ?? 0) % 2 !== 0)) {
+      rejected.push({ rowNumber, reason: "Check quoting and column count", raw });
+      continue;
+    }
     const buyerName = pick(raw, ["buyername", "buyer", "company", "customer"]);
-    const buyerEmail = pick(raw, ["buyeremail", "email"]);
-    const buyerPhone = pick(raw, ["buyerphone", "phone", "mobile"]);
-    const buyerGstin = pick(raw, ["buyergstin", "gstin"]);
+    let buyerEmail = pick(raw, ["buyeremail", "email"]);
+    let buyerPhone = pick(raw, ["buyerphone", "buyerwhatsapp", "phone", "mobile"]);
+    const buyerGstin = pick(raw, ["buyergstin", "gstin"]).toUpperCase();
     const invoiceNumber = pick(raw, ["invoicenumber", "invoiceno", "invno", "invoice"]);
-    const invoiceDate = pick(raw, ["invoicedate", "date"]);
-    const deliveryDateRaw = pick(raw, ["deliverydate", "delivery"]);
-    const acceptanceDateRaw = pick(raw, ["acceptancedate", "acceptance", "grndate"]);
+    const invoiceDate = calendar(pick(raw, ["invoicedate", "date"]));
+    const deliveryDateRaw = calendar(pick(raw, ["deliverydate", "delivery"]));
+    const acceptanceDateRaw = calendar(pick(raw, ["acceptancedate", "acceptance", "grndate"]));
     const amountRaw = pick(raw, ["amountrupees", "amount", "principal", "principalrupees", "total"]);
     const paiseRaw = pick(raw, ["principalpaise", "paise"]);
     const writtenRaw = pick(raw, ["haswrittenagreement", "writtenagreement", "written"]);
@@ -169,9 +200,17 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
       continue;
     }
     const dedupeKey = `${buyerName.toLowerCase()}::${invoiceNumber.toLowerCase()}`;
-    if (seenKeys.has(dedupeKey)) {
-      rejected.push({ rowNumber, reason: "Duplicate invoice_number for buyer", raw });
+    if (buyerGstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(buyerGstin)) {
+      rejected.push({ rowNumber, reason: "Invalid buyer GSTIN format", raw });
       continue;
+    }
+    if (buyerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
+      warnings.push(`Row ${rowNumber}: invalid email ignored`);
+      buyerEmail = "";
+    }
+    if (buyerPhone && !/^\+?[1-9]\d{7,14}$/.test(buyerPhone.replace(/[ ()-]/g, ""))) {
+      warnings.push(`Row ${rowNumber}: invalid phone ignored`);
+      buyerPhone = "";
     }
     if (!isValidIsoDate(invoiceDate)) {
       rejected.push({ rowNumber, reason: `Invalid invoice_date "${invoiceDate}" (expected YYYY-MM-DD)`, raw });
@@ -198,13 +237,24 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
       continue;
     }
 
+    if ((deliveryDate && deliveryDate < invoiceDate) || (acceptanceDate && acceptanceDate < (deliveryDate || invoiceDate))) {
+      rejected.push({rowNumber,reason:"Check invoice, delivery and acceptance date order",raw});
+      continue;
+    }
+    if (writtenRaw && !/^(true|yes|1|y|false|no|0|n)$/i.test(writtenRaw)) {
+      rejected.push({rowNumber,reason:"Unknown written agreement value",raw});
+      continue;
+    }
     let principalPaise = -1;
     if (paiseRaw) {
-      const p = Number(paiseRaw.replace(/,/g, ""));
-      if (Number.isInteger(p) && p > 0) principalPaise = p;
+      const cleaned = paiseRaw.replace(/,/g, "").trim();
+      if (/^\d+$/.test(cleaned)) {
+        const p = Number(cleaned);
+        if (Number.isSafeInteger(p) && p > 0) principalPaise = p;
+      }
     } else if (amountRaw) {
-      const a = Number(amountRaw.replace(/[₹,\s]/g, ""));
-      if (Number.isFinite(a) && a > 0) principalPaise = Math.round(a * 100);
+      const parsed = parseRupeesToPaise(amountRaw);
+      if (parsed !== null && parsed > 0) principalPaise = parsed;
     }
     if (principalPaise <= 0 || !Number.isSafeInteger(principalPaise)) {
       rejected.push({ rowNumber, reason: "Invalid or non-positive invoice amount", raw });
@@ -222,11 +272,14 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
       agreedCreditDays = d;
     }
 
-    seenKeys.add(dedupeKey);
-    accepted.push({
+    if (hasWrittenAgreement !== (agreedCreditDays !== null)) {
+      rejected.push({ rowNumber, reason: "Verify written agreement and credit days together", raw });
+      continue;
+    }
+    const parsed: ParsedCsvInvoiceRow = {
       rowNumber,
       buyerName,
-      buyerEmail: buyerEmail || "accounts@example.invalid",
+      buyerEmail,
       buyerPhone,
       buyerGstin,
       invoiceNumber,
@@ -235,12 +288,23 @@ export function parseInvoicesCsv(csvText: string): CsvImportResult {
       acceptanceDate,
       principalPaise,
       hasWrittenAgreement,
-      agreedCreditDays: hasWrittenAgreement ? agreedCreditDays : null,
-    });
+      agreedCreditDays,
+    };
+    const previous = seenKeys.get(dedupeKey);
+    if (previous) {
+      if (Object.keys(parsed).some(k => k !== "rowNumber" && previous[k as keyof ParsedCsvInvoiceRow] !== parsed[k as keyof ParsedCsvInvoiceRow])) {
+        previous.conflict = "Conflicting duplicate in this file";
+      }
+      rejected.push({ rowNumber, reason: "Duplicate invoice_number for buyer", raw });
+      continue;
+    }
+    seenKeys.set(dedupeKey, parsed);
+    accepted.push(parsed);
   }
 
   return {
     accepted,
+    warnings,
     rejected,
     rejectedCsv: rejected.length > 0 ? buildRejectedCsv(rejected, headers) : "",
   };
@@ -277,6 +341,9 @@ export function exportCasesToCsv(cases: BuyerCaseResult[]): string {
     "buyer_stage",
     "buyer_priority_score",
     "as_of_date",
+    "policy_version", "bank_rate_bps", "rate_source", "retrieved_at", "effective_date",
+    "raw_invoice_stage", "suggested_stage", "warning_fy_end", "residual_estimate_rupees",
+    "reference_recovery", "reference_warning", "reference_estimate_rupees", "disputed",
   ];
 
   const fmtRupees = (paise: number) => (paise / 100).toFixed(2);
@@ -299,17 +366,24 @@ export function exportCasesToCsv(cases: BuyerCaseResult[]): string {
         inv.invoice.hasWrittenAgreement ? "true" : "false",
         inv.invoice.agreedCreditDays !== null ? String(inv.invoice.agreedCreditDays) : "",
         String(inv.clock.value.creditDaysApplied),
-        inv.clock.value.appointedDueDate,
+        inv.clock.value.blocked ? "Blocked" : inv.clock.value.appointedDueDate,
         String(inv.clock.value.daysOverdue),
         fmtRupees(inv.invoice.principalPaise),
         fmtRupees(inv.interest.value.totalPaidPaise),
         fmtRupees(inv.interest.value.principalRemainingPaise),
-        fmtRupees(inv.interest.value.interestPaise),
-        fmtRupees(inv.interest.value.totalDuePaise),
+        inv.clock.value.blocked?"":fmtRupees(inv.interest.value.interestPaise),
+        inv.clock.value.blocked?"":fmtRupees(inv.interest.value.totalDuePaise),
         inv.exposure43Bh.value ? "true" : "false",
         c.stageLabel,
         String(c.priorityScore),
         c.asOf,
+        c.policy.version, String(c.bankRateBps), c.policy.rate.source,
+        c.policy.rate.retrievedAt??"", c.policy.rate.effectiveDate??"",
+        String(inv.rawStage),String(c.recommendation.stage),inv.clock.value.warningFyEnd??"",
+        fmtRupees(inv.interest.value.principalRemainingPaise ? 0 : inv.interest.value.interestPaise),
+        inv.reference.clock.value.blocked?"":inv.reference.clock.value.appointedDueDate,
+        inv.reference.warningDate??"",inv.reference.clock.value.blocked?"":fmtRupees(inv.reference.interest.value.interestPaise),
+        String(inv.clock.value.disputed),
       ];
       lines.push(row.map(escapeCsvCell).join(","));
     }

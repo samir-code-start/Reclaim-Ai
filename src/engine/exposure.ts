@@ -16,15 +16,18 @@ export function check43Bh(
   const flagged = eligibleSupplier && isOverdue;
 
   const formula = flagged
-    ? "FLAGGED: Overdue beyond appointed due date & supplier is Udyam-registered Micro/Small non-trader (buyer's tax deduction deferred to payment year)."
-    : !eligibleSupplier
+    ? "Review flagged unpaid principal. The warning date has passed and the supplier profile meets the configured criteria."
+    : clock.blocked ? "Warning blocked pending evidence review." : !eligibleSupplier
       ? "Not flagged: Supplier profile must be Udyam-registered Micro/Small non-trader."
-      : "Not flagged: No overdue outstanding balance.";
+      : "No unpaid balance past the warning date.";
 
   return {
     value: flagged,
     formula,
     inputs: {
+      warningDate: clock.blocked ? null : clock.appointedDueDate,
+      warningFyEnd: clock.warningFyEnd,
+      flaggedPrincipalPaise: flagged ? outstandingPaise : 0,
       daysOverdue: clock.daysOverdue,
       outstandingPaise,
       supplierClass: profile.supplierClass,

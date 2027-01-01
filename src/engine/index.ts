@@ -1,6 +1,9 @@
+import { addPaise, principalBreakdown } from "./eligibility";
 import { recommendAction } from "./actions";
-import { computeClock, computeNextFyEnd } from "./clock";
-import { BANK_RATE_BPS, SEC16_MULTIPLIER, STAGE_META } from "./constants";
+import { computeClock, referenceClocks, computeNextFyEnd } from "./clock";
+import { calculationPolicy } from "./policy";
+import { isValidIsoDate } from "./dates";
+import { STAGE_META } from "./constants";
 import { check43Bh } from "./exposure";
 import { detectGaps } from "./gaps";
 import { computeSec16Interest } from "./interest";
@@ -19,6 +22,7 @@ import type {
 } from "./types";
 
 export * from "./types";
+export * from "./policy";
 export * from "./constants";
 export * from "./dates";
 export * from "./clock";
@@ -40,17 +44,23 @@ export function computeBuyerCase(
   asOf: IsoDate,
   settings?: Partial<EngineSettings>,
 ): BuyerCaseResult {
-  const bankRateBps = settings?.bankRateBps ?? BANK_RATE_BPS;
-  const annualRateBps = bankRateBps * SEC16_MULTIPLIER;
-
-  const buyerInvoices = allInvoices.filter((inv) => inv.buyerId === buyer.id);
+  const policy=calculationPolicy(settings);
+  const {bankRateBps,annualRateBps}=policy.rate;
+  const register=allInvoices.filter(inv=>inv.buyerId===buyer.id);
+  const buyerInvoices=register.filter(inv=>inv.invoiceDate<=asOf);
   const confirmedInvoices = buyerInvoices.filter((inv) => inv.status === "confirmed");
   const unconfirmedCount = buyerInvoices.length - confirmedInvoices.length;
-  const buyerPayments = allPayments.filter((p) => p.buyerId === buyer.id);
+  const buyerPayments = allPayments.filter(p=>p.buyerId===buyer.id && isValidIsoDate(p.paidDate) &&
+    p.paidDate<=asOf && p.amountPaise>0 && ["confirmed","manual","sample"].includes(p.provenance))
+    .sort((a,b)=>a.paidDate.localeCompare(b.paidDate) || a.id.localeCompare(b.id));
 
   const computations: InvoiceComputation[] = buyerInvoices.map((invoice) => {
-    const invPayments = buyerPayments.filter((p) => p.invoiceId === invoice.id);
-    const clock = computeClock(invoice, asOf);
+    const invPayments = invoice.status!=="confirmed" ? [] : buyerPayments.filter(p=>p.invoiceId===invoice.id && p.paidDate>=invoice.invoiceDate);
+    const disputed=settings?.disputes?.some(d=>d.buyerId===buyer.id && (!d.invoiceId || d.invoiceId===invoice.id)
+      && d.businessDate<=asOf) ?? false;
+    const clock = computeClock(invoice, asOf, disputed);
+    const {warning,recovery}=referenceClocks(invoice,asOf,disputed);
+    const referenceInterest=computeSec16Interest(invoice.principalPaise,invPayments,recovery.value,asOf,annualRateBps,"reference");
     const interest = computeSec16Interest(
       invoice.principalPaise,
       invPayments,
@@ -58,15 +68,24 @@ export function computeBuyerCase(
       asOf,
       annualRateBps,
     );
-    const exposure43Bh = check43Bh(
-      clock.value,
-      interest.value.principalRemainingPaise,
-      profile,
-    );
+    const open=invoice.status==="confirmed" ? interest.value.principalRemainingPaise : 0;
+    const exposure43Bh=check43Bh(clock.value,open,profile);
+    const reference={
+      clock:recovery,interest:referenceInterest,exposure:check43Bh(warning.value,open,profile),
+      warningDate:warning.value.blocked ? null : warning.value.appointedDueDate,
+      warningFyEnd:warning.value.warningFyEnd,
+    };
+    if (open===0 && invoice.status==="confirmed") {
+      for (const result of [clock,recovery]) {
+        result.value.daysOverdue=0;
+        result.formula+=". Principal settled · 0 open days.";
+      }
+    }
+    const rawStage=classifyStage(clock.value.daysOverdue,Boolean(buyer.unresponsive));
     const gaps = detectGaps(invoice);
 
     return {
-      invoice,
+      invoice,rawStage,reference,
       payments: invPayments,
       clock,
       interest,
@@ -80,18 +99,28 @@ export function computeBuyerCase(
 
   let totalPrincipalPaise = 0;
   let totalPaidPaise = 0;
-  let outstandingPrincipalPaise = 0;
+  const principal = principalBreakdown(computations);
+  const outstandingPrincipalPaise = principal.open;
   let totalInterestPaise = 0;
+  let residualInterestPaise=0, disputedPaise=0;
+  let stage:BuyerCaseResult["stage"]=0;
+  const reference={interestPaise:0,maxDaysOverdue:0,hasExposure:false};
   let maxDaysOverdue = 0;
   let earliestDueDate: IsoDate | null = null;
   let hasExposure43Bh = false;
   const unverifiedSet = new Set<string>();
 
   for (const c of confirmedComputations) {
-    totalPrincipalPaise += c.invoice.principalPaise;
-    totalPaidPaise += c.interest.value.totalPaidPaise;
-    outstandingPrincipalPaise += c.interest.value.principalRemainingPaise;
-    totalInterestPaise += c.interest.value.interestPaise;
+    if (c.rawStage>stage) stage=c.rawStage;
+    if (!c.interest.value.principalRemainingPaise)
+      residualInterestPaise=addPaise(residualInterestPaise,c.interest.value.interestPaise);
+    if (c.clock.value.disputed) disputedPaise=addPaise(disputedPaise,c.interest.value.principalRemainingPaise);
+    reference.interestPaise=addPaise(reference.interestPaise,c.reference.interest.value.interestPaise);
+    reference.maxDaysOverdue=Math.max(reference.maxDaysOverdue,c.reference.clock.value.daysOverdue);
+    reference.hasExposure ||= c.reference.exposure.value;
+    totalPrincipalPaise = addPaise(totalPrincipalPaise, c.invoice.principalPaise);
+    totalPaidPaise = addPaise(totalPaidPaise, c.interest.value.totalPaidPaise);
+    totalInterestPaise = addPaise(totalInterestPaise, c.interest.value.interestPaise);
 
     if (c.interest.value.principalRemainingPaise > 0 && !c.clock.value.blocked) {
       if (c.clock.value.daysOverdue > maxDaysOverdue) {
@@ -111,21 +140,18 @@ export function computeBuyerCase(
     for (const n of c.exposure43Bh.unverifiedNotes) unverifiedSet.add(n);
   }
 
-  const totalDuePaise = outstandingPrincipalPaise + totalInterestPaise;
+  const totalDuePaise = addPaise(outstandingPrincipalPaise, totalInterestPaise);
+  const confirmedGaps: GapAlert[] = confirmedComputations.flatMap((c) => c.gaps);
   const allGaps: GapAlert[] = computations.flatMap((c) => c.gaps);
 
-  const stage =
-    outstandingPrincipalPaise <= 0
-      ? 0
-      : classifyStage(maxDaysOverdue, Boolean(buyer.unresponsive));
   const stageMeta = STAGE_META[stage];
 
   const recommendation = recommendAction({
     stage,
     outstandingPrincipalPaise,
     confirmedComputations,
-    allPayments: buyerPayments,
-    gaps: allGaps,
+    unresponsive: buyer.unresponsive,
+    gaps: confirmedGaps,
     hasExposure43Bh,
     unconfirmedCount,
     asOf,
@@ -136,14 +162,16 @@ export function computeBuyerCase(
     maxDaysOverdue,
     totalInterestPaise,
     hasExposure43Bh,
-    gaps: allGaps,
+    gaps: confirmedGaps,
     unresponsive: buyer.unresponsive,
   });
 
   return {
-    buyer,
+    buyer,policy,reference,residualInterestPaise,disputedPaise,
+    futureInvoiceCount:register.length-buyerInvoices.length,
     asOf,
     bankRateBps,
+    principal,
     invoiceCount: buyerInvoices.length,
     confirmedInvoiceCount: confirmedInvoices.length,
     unconfirmedInvoiceCount: unconfirmedCount,

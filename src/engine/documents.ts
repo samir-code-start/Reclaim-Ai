@@ -1,3 +1,4 @@
+import { exclusionReason, isOverdueForFollowUp } from "./eligibility";
 import { LEGAL_DISCLAIMER } from "./constants";
 import { formatDateDisplay, formatInrPaise } from "./format";
 import type { BuyerCaseResult, SupplierProfile } from "./types";
@@ -14,7 +15,7 @@ export function buildMsefcCaseMarkdown(
   lines.push(`# MSEFC Case Summary — ${buyerCase.buyer.name}`);
   lines.push("");
   lines.push(`> **${LEGAL_DISCLAIMER}**`);
-  lines.push(`> Generated deterministically on **${formatDateDisplay(buyerCase.asOf)}** (whole-paise integer engine, RBI bank rate ${(buyerCase.bankRateBps / 100).toFixed(2)}% p.a., 3× = ${((buyerCase.bankRateBps * 3) / 100).toFixed(2)}% p.a.).`);
+  lines.push(`> Reporting date **${formatDateDisplay(buyerCase.asOf)}** (whole-paise integer engine, RBI bank rate ${(buyerCase.bankRateBps / 100).toFixed(2)}% p.a., 3× = ${((buyerCase.bankRateBps * 3) / 100).toFixed(2)}% p.a.).`);
   lines.push("");
 
   lines.push("## 1. Parties");
@@ -25,37 +26,53 @@ export function buildMsefcCaseMarkdown(
   if (buyerCase.buyer.gstin) lines.push(`- **Buyer GSTIN:** ${buyerCase.buyer.gstin}`);
   lines.push("");
 
-  lines.push("## 2. Claim Snapshot");
-  lines.push(`- **Escalation Stage:** ${buyerCase.stageLabel}`);
-  lines.push(`- **Priority Score:** ${buyerCase.priorityScore}/100 (${buyerCase.priorityReason})`);
-  lines.push(`- **Recommended Action:** ${buyerCase.recommendation.headline} — ${buyerCase.recommendation.guidance}`);
-  lines.push(`- **Confirmed Invoices:** ${buyerCase.confirmedInvoiceCount} (Unconfirmed excluded: ${buyerCase.unconfirmedInvoiceCount})`);
-  lines.push(`- **Total Principal:** ${formatInrPaise(buyerCase.totalPrincipalPaise)}`);
-  lines.push(`- **Total Paid:** ${formatInrPaise(buyerCase.totalPaidPaise)}`);
-  lines.push(`- **Outstanding Principal:** ${formatInrPaise(buyerCase.outstandingPrincipalPaise)}`);
-  lines.push(`- **Accrued Sec 16 Compound Interest:** ${formatInrPaise(buyerCase.totalInterestPaise)}`);
-  lines.push(`- **Total Claim Amount:** **${formatInrPaise(buyerCase.totalDuePaise)}**`);
-  lines.push(`- **Sec 43B(h) / Sec 37(2)(g) Flag:** ${buyerCase.hasExposure43Bh ? "FLAGGED (deduction may be deferred to payment year)" : "Not flagged"}`);
-  if (buyerCase.nextFyEndDate) {
-    lines.push(`- **Next Financial Year End:** ${formatDateDisplay(buyerCase.nextFyEndDate)}`);
+  lines.push("## Overdue principal for review");
+  lines.push(`- **Overdue principal:** ${formatInrPaise(buyerCase.principal.overdue)}`);
+  lines.push("Interest estimates are excluded. Verify eligibility and supporting records independently.");
+  for (const c of buyerCase.invoices.filter(isOverdueForFollowUp)) {
+    lines.push(`- ${c.invoice.invoiceNumber} · due ${c.clock.value.appointedDueDate} · ${formatInrPaise(c.interest.value.principalRemainingPaise)}`);
+  }
+  lines.push("", "## Account statement", "");
+  for (const item of buyerCase.invoices) {
+    const reason = exclusionReason(item);
+    if (reason && item.invoice.status === "confirmed") {
+      lines.push(`- Excluded from follow-up · ${item.invoice.invoiceNumber} · ${reason} · ${formatInrPaise(item.interest.value.principalRemainingPaise)}`);
+    }
+  }
+  const {policy}=buyerCase;
+  lines.push(`- ${policy.version} · ${policy.reason}`,policy.calendarBasis,policy.allocationBasis);
+  lines.push(`- Bank rate source · ${policy.rate.source} ${policy.rate.sourceUrl??""} · retrieved ${policy.rate.retrievedAt??"unknown"} · effective ${policy.rate.effectiveDate??"unknown"}`);
+  lines.push(`- Raw Stage ${buyerCase.stage} · suggested Stage ${buyerCase.recommendation.stage}. ${buyerCase.recommendation.guidance}`);
+  lines.push(`- ${policy.comparisonVersion} · ${policy.referenceBasis}`);
+  lines.push(`- Later issue dates excluded · ${buyerCase.futureInvoiceCount} · disputed principal within blocked items ${formatInrPaise(buyerCase.disputedPaise)}`);
+  const { open, withinTerms, blocked } = buyerCase.principal;
+  lines.push(`- Open principal including overdue: ${formatInrPaise(open)}`);
+  lines.push(`- Within terms: ${formatInrPaise(withinTerms)}`);
+  lines.push(`- Blocked pending review: ${formatInrPaise(blocked)}`);
+  lines.push(`- Held invoices excluded: ${buyerCase.unconfirmedInvoiceCount}`);
+  lines.push(`- Estimated interest across the account: ${formatInrPaise(buyerCase.totalInterestPaise)}`);
+  lines.push(`- Included estimate on settled principal for separate review · ${formatInrPaise(buyerCase.residualInterestPaise)}`);
+  lines.push(`- Reference estimate only · ${formatInrPaise(buyerCase.reference.interestPaise)}`);
+  lines.push("", "| Invoice | Due | Original | Paid | Open principal | Estimated interest |",
+    "|---|---|---:|---:|---:|---:|");
+  const confirmed = buyerCase.invoices.filter(c => c.invoice.status === "confirmed");
+  for (const c of confirmed) {
+    const clock = c.clock.value;
+    const details = c.interest.value;
+    lines.push(`| ${c.invoice.invoiceNumber} | ${clock.blocked ? "Blocked" : clock.appointedDueDate} | ${formatInrPaise(c.invoice.principalPaise)} | ${formatInrPaise(details.totalPaidPaise)} | ${formatInrPaise(details.principalRemainingPaise)} | ${clock.blocked ? "Pending" : formatInrPaise(details.interestPaise)} |`);
   }
   lines.push("");
-
-  lines.push("## 3. Invoice-Wise Statutory Working");
-  lines.push("| Invoice # | Status | Base Date | Due Date | Days Overdue | Principal | Paid | Interest | Total Due |");
-  lines.push("|---|---|---|---|---:|---:|---:|---:|---:|");
-  for (const c of buyerCase.invoices) {
-    lines.push(
-      `| ${c.invoice.invoiceNumber} | ${c.invoice.status} | ${c.clock.value.baseDate} (${c.clock.value.baseSource}) | ${c.clock.value.appointedDueDate} | ${c.clock.value.daysOverdue} | ${formatInrPaise(c.invoice.principalPaise)} | ${formatInrPaise(c.interest.value.totalPaidPaise)} | ${formatInrPaise(c.interest.value.interestPaise)} | ${formatInrPaise(c.interest.value.totalDuePaise)} |`,
-    );
-  }
-  lines.push("");
-
-  for (const c of buyerCase.invoices) {
-    if (c.invoice.status !== "confirmed") continue;
+  for (const c of confirmed) {
     lines.push(`### Invoice ${c.invoice.invoiceNumber}`);
     lines.push(`- **Clock Formula:** \`${c.clock.formula}\``);
     lines.push(`- **Interest Formula:** \`${c.interest.formula}\``);
+    lines.push(`- Raw Stage ${c.rawStage} · ${c.clock.value.assumed?"assumed base":"recorded acceptance"} · warning FY ends ${c.clock.value.warningFyEnd??"pending"}`);
+    lines.push(`- ${c.exposure43Bh.formula} Flagged principal ${formatInrPaise(Number(c.exposure43Bh.inputs.flaggedPrincipalPaise))}.`);
+    const ref=c.reference;
+    if (!c.clock.value.disputed) {
+      lines.push(`- Reference only · warning ${ref.warningDate} · FY ends ${ref.warningFyEnd} · recovery ${ref.clock.value.appointedDueDate} · interest from ${ref.clock.value.interestStartDate} · estimate ${formatInrPaise(ref.interest.value.interestPaise)}`);
+      lines.push(...ref.clock.unverifiedNotes);
+    }
     if (c.payments.length > 0) {
       lines.push("- **Recorded Payments:**");
       for (const p of c.payments) {
@@ -76,9 +93,9 @@ export function buildMsefcCaseMarkdown(
     lines.push("");
   }
 
-  if (buyerCase.gaps.length > 0) {
+  if (confirmed.some(c => c.gaps.length > 0)) {
     lines.push("## 4. Evidence Gaps & Alerts");
-    for (const g of buyerCase.gaps) {
+    for (const g of confirmed.flatMap(c => c.gaps)) {
       lines.push(`- **[${g.severity.toUpperCase()}]** ${g.message}`);
     }
     lines.push("");

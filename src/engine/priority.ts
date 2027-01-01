@@ -8,7 +8,8 @@ import {
   W_INTEREST,
   W_OUTSTANDING,
 } from "./constants";
-import type { GapAlert, PriorityFactor } from "./types";
+import { addPaise } from "./eligibility";
+import type { BuyerCaseResult, GapAlert, PriorityFactor } from "./types";
 
 export interface PriorityResult {
   score: number;
@@ -92,7 +93,7 @@ export function scoreBuyer(params: {
         ? "Buyer unresponsive"
         : warnOrBlockCount > 0
           ? `${warnOrBlockCount} evidence gap(s)`
-          : "Evidence complete",
+          : gaps.length ? "Review evidence notes" : "No flagged gaps",
     },
   ];
 
@@ -107,4 +108,31 @@ export function scoreBuyer(params: {
     factors,
     reason: topReasonParts.join(" · "),
   };
+}
+
+/** Worklist order is unchanged. The two comparisons never re-order the caller's cases. */
+export function compareRankings(cases:BuyerCaseResult[]) {
+  const balances=cases.filter(c=>c.principal.open>0).sort((a,b)=>
+    b.principal.open-a.principal.open || a.buyer.name.localeCompare(b.buyer.name,"en"));
+  const largest=balances[0]?.principal.open ?? 0;
+  const accrued=cases.reduce((sum,c)=>addPaise(sum,c.reference.interestPaise),0);
+  const rows=cases.map((c,index)=>{
+    const amount=largest ? 40*c.principal.open/largest : 0;
+    const age=30*Math.min(c.reference.maxDaysOverdue,180)/180;
+    const interest=accrued ? 20*c.reference.interestPaise/accrued : 0;
+    const exposure=c.reference.hasExposure ? 10 : 0;
+    const referenceScore=Math.round(Math.min(100,amount+age+interest+exposure)*10)/10;
+    const retained=c.invoices.filter(i=>i.invoice.status==="confirmed" &&
+      (i.clock.value.daysOverdue>0 || i.clock.value.blocked || i.interest.value.principalRemainingPaise===0));
+    const withoutWithinScore=scoreBuyer({
+      outstandingPaise:c.principal.open-c.principal.withinTerms,
+      maxDaysOverdue:c.maxDaysOverdue,totalInterestPaise:c.totalInterestPaise,
+      hasExposure43Bh:c.hasExposure43Bh,gaps:retained.flatMap(i=>i.gaps),unresponsive:c.buyer.unresponsive,
+    }).score;
+    return {id:c.buyer.id,name:c.buyer.name,open:c.principal.open,rank:index+1,score:c.priorityScore,
+      withoutWithinScore,referenceScore,amount,age,interest,exposure};
+  });
+  rows.sort((a,b)=>b.referenceScore-a.referenceScore || b.open-a.open ||
+    a.name.localeCompare(b.name,"en") || a.id.localeCompare(b.id,"en"));
+  return {rows,largest,accrued,balances:balances.slice(0,15)};
 }

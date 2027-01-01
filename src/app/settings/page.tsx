@@ -1,6 +1,8 @@
+
 "use client";
 
-import React, { useState } from "react";
+import { invoiceReaders, isInvoiceReader } from "@/lib/invoice-reader";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -13,20 +15,25 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { BANK_RATE_BPS, SEC16_MULTIPLIER } from "@/engine/constants";
-import { todayIstIso } from "@/engine/dates";
+import { defaultRate } from "@/lib/store";
+import { parsePercentToBps } from "@/engine/format";
 import type { SupplierClass } from "@/engine/types";
 import type { RbiRatePayload } from "@/lib/rbi-rates";
 import { useReclaim } from "@/components/ReclaimProvider";
-import { DEFAULT_SUPPLIER_PROFILE } from "@/lib/sample-seed";
+import { EMPTY_PROFILE } from "@/lib/store";
 
 export default function SettingsPage() {
-  const { hydrated, asOf, bankRateBps, state, updateSettings, updateProfile } = useReclaim();
+  const { state: { isJudgeMode: demo } } = useReclaim();
+  const { cloud, readOnly, saved, hydrated, asOf, bankRateBps, state, updateSettings, updateProfile } = useReclaim();
   const [savedNotice, setSavedNotice] = useState(false);
   const [fetchingRbi, setFetchingRbi] = useState(false);
   const [rbiData, setRbiData] = useState<RbiRatePayload | null>(null);
   const [rbiError, setRbiError] = useState<string | null>(null);
 
-  const [asOfInput, setAsOfInput] = useState(asOf);
+  const [asOfInput, setAsOfInput] = useState(state.settings.asOfOverride??"");
+  const [effectiveDate,setEffectiveDate]=useState("");
+  const [manualRate,setManualRate]=useState(false);
+  const [validation,setValidation]=useState("");
   const [ratePercent, setRatePercent] = useState((bankRateBps / 100).toFixed(2));
   const [name, setName] = useState(state.profile.name);
   const [email, setEmail] = useState(state.profile.email);
@@ -35,7 +42,28 @@ export default function SettingsPage() {
   const [supplierClass, setSupplierClass] = useState<SupplierClass>(state.profile.supplierClass);
   const [udyamRegistered, setUdyamRegistered] = useState(state.profile.udyamRegistered);
   const [isTrader, setIsTrader] = useState(state.profile.isTrader);
+  const syncedOnHydrateRef = useRef(false);
 
+  useEffect(() => {
+    if (!hydrated || syncedOnHydrateRef.current) return;
+    syncedOnHydrateRef.current = true;
+    setAsOfInput(state.settings.asOfOverride??"");
+    setEffectiveDate(state.settings.rate?.effectiveDate??"");
+    setRatePercent((bankRateBps / 100).toFixed(2));
+    setName(state.profile.name);
+    setEmail(state.profile.email);
+    setPhone(state.profile.phone);
+    setGstin(state.profile.gstin ?? "");
+    setSupplierClass(state.profile.supplierClass);
+    setUdyamRegistered(state.profile.udyamRegistered);
+    setIsTrader(state.profile.isTrader);
+  }, [hydrated, asOf, bankRateBps, state.profile, state.settings]);
+
+  if (readOnly) return <section className="rounded-xl border border-slate-200 bg-white p-6">
+    <h1 className="text-xl font-semibold">Supplier settings · Read only</h1>
+    <p className="my-3">{state.profile.name} · Reporting date {asOf} · Bank rate {bankRateBps/100}%</p>
+    <p>Only owners and staff can change supplier settings.</p>
+  </section>;
   if (!hydrated) {
     return <div className="py-16 text-center text-sm text-[#64748b]">Loading settings…</div>;
   }
@@ -61,21 +89,35 @@ export default function SettingsPage() {
   const handleApplyLiveRate = () => {
     if (!rbiData) return;
     setRatePercent(rbiData.bankRatePercent);
-    updateSettings({ bankRateBps: rbiData.bankRateBps });
+    setManualRate(false);
+    setEffectiveDate("");
+    setValidation("");
+    updateSettings({bankRateBps:rbiData.bankRateBps,rate:{
+      source:rbiData.source,sourceUrl:rbiData.source==="live"?rbiData.sourceUrl:null,
+      retrievedAt:rbiData.source==="live"?rbiData.checkedAt:null,effectiveDate:null,
+    }});
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 3000);
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const clampedBps = Math.max(0, Math.min(3000, Math.round((parsedRate || 0) * 100)));
+    const parsedBps = parsePercentToBps(ratePercent);
+    if (parsedBps===null || parsedBps>3000) {
+      setValidation("Enter a bank rate from 0 to 30 percent, with up to two decimal places.");
+      return;
+    }
+    setValidation("");
+    const rate=manualRate || parsedBps!==bankRateBps ?
+      {...defaultRate,source:"manual" as const} : state.settings.rate ?? {...defaultRate,source:"unknown" as const};
+    setManualRate(false);
     updateSettings({
       asOfOverride: asOfInput || null,
-      bankRateBps: clampedBps,
+      bankRateBps: parsedBps,rate:{...rate,effectiveDate:effectiveDate||null},
     });
     updateProfile({
-      name: name.trim() || DEFAULT_SUPPLIER_PROFILE.name,
-      email: email.trim() || DEFAULT_SUPPLIER_PROFILE.email,
+      name: name.trim() || EMPTY_PROFILE.name,
+      email: email.trim() || EMPTY_PROFILE.email,
       phone: phone.trim(),
       gstin: gstin.trim() || undefined,
       supplierClass,
@@ -87,18 +129,22 @@ export default function SettingsPage() {
   };
 
   const handleResetDefaults = () => {
-    const today = todayIstIso();
-    setAsOfInput(today);
+    setAsOfInput("");
+    setValidation("");
+    setManualRate(false);
+    setEffectiveDate("");
     setRatePercent((BANK_RATE_BPS / 100).toFixed(2));
-    setName(DEFAULT_SUPPLIER_PROFILE.name);
-    setEmail(DEFAULT_SUPPLIER_PROFILE.email);
-    setPhone(DEFAULT_SUPPLIER_PROFILE.phone);
-    setGstin(DEFAULT_SUPPLIER_PROFILE.gstin ?? "");
-    setSupplierClass(DEFAULT_SUPPLIER_PROFILE.supplierClass);
-    setUdyamRegistered(DEFAULT_SUPPLIER_PROFILE.udyamRegistered);
-    setIsTrader(DEFAULT_SUPPLIER_PROFILE.isTrader);
-    updateSettings({ asOfOverride: null, bankRateBps: BANK_RATE_BPS });
-    updateProfile({ ...DEFAULT_SUPPLIER_PROFILE });
+    if (!demo) {
+      setName(EMPTY_PROFILE.name);
+      setEmail(EMPTY_PROFILE.email);
+      setPhone(EMPTY_PROFILE.phone);
+      setGstin(EMPTY_PROFILE.gstin ?? "");
+    }
+    setSupplierClass(EMPTY_PROFILE.supplierClass);
+    setUdyamRegistered(EMPTY_PROFILE.udyamRegistered);
+    setIsTrader(EMPTY_PROFILE.isTrader);
+    updateSettings({ asOfOverride: null, bankRateBps: BANK_RATE_BPS, rate:defaultRate, invoiceReader: "auto" });
+    updateProfile(demo ? {supplierClass: EMPTY_PROFILE.supplierClass, udyamRegistered: false, isTrader: false} : { ...EMPTY_PROFILE });
   };
 
   return (
@@ -132,7 +178,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Live RBI Bank Rate Fetcher */}
-      <section className="space-y-3 rounded-lg border border-[#bae6fd] bg-[#f0f9ff] p-5">
+      {!demo && <section className="space-y-3 rounded-lg border border-[#bae6fd] bg-[#f0f9ff] p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-sm font-semibold text-[#0c4a6e]">
@@ -171,7 +217,7 @@ export default function SettingsPage() {
                   }`}
                 >
                   <CheckCircle2 className="h-3 w-3" />
-                  {rbiData.source === "live" ? "Live · rbi.org.in" : "Fallback · Cached"}
+                  {rbiData.source === "live" ? "Live · rbi.org.in" : "Fallback · Application default"}
                 </span>
                 <span className="font-mono text-sm font-semibold text-[#0f172a]">
                   Bank Rate: {rbiData.bankRatePercent}% → Sec 16: {rbiData.sec16AnnualPercent}% p.a.
@@ -220,22 +266,33 @@ export default function SettingsPage() {
             <p className="text-[11px] text-[#64748b]">{rbiData.note}</p>
           </div>
         )}
-      </section>
+      </section>}
 
       <form onSubmit={handleSave} className="space-y-6 rounded-lg border border-[#e2e8f0] bg-white p-6">
+        <p className="text-sm text-slate-600">{cloud ? "Changes save to the selected cloud workspace." : demo ? "Sample changes stay in this tab." : "This browser stores your records locally."} {cloud ? "Online reading sends the selected image or PDF to Gemini only when requested." : "Image text is read on this device. Enter PDF details manually."}</p>
+        {cloud && <label className="block text-xs text-slate-600">Online invoice reader
+          <select className="ml-2 rounded-lg border p-2" disabled={!saved || readOnly}
+            value={isInvoiceReader(state.settings.invoiceReader) ? state.settings.invoiceReader : "auto"}
+            onChange={e=>{const reader=e.target.value; if(isInvoiceReader(reader)) updateSettings({invoiceReader:reader});}}>
+            {Object.entries(invoiceReaders).filter(([id])=>id!=="local").map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>}
         <div className="space-y-4">
           <h2 className="text-sm font-semibold text-[#0f172a]">Calculation Parameters</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-[#475569]">
-                Valuation / &ldquo;As Of&rdquo; Date (UTC)
+                Reporting date (India)
               </label>
               <input
                 type="date"
+                aria-label="Reporting date (India)"
                 value={asOfInput}
                 onChange={(e) => setAsOfInput(e.target.value)}
                 className="mt-1 h-10 w-full rounded-md border border-[#cbd5e1] px-3 font-mono text-sm"
               />
+              <p className="mt-1 text-xs text-slate-600">Leave blank to follow today in India. Applied date {asOf}.</p>
+              <button type="button" className="text-xs underline" onClick={()=>setAsOfInput("")}>Use automatic date</button>
             </div>
 
             <div>
@@ -244,18 +301,26 @@ export default function SettingsPage() {
               </label>
               <input
                 type="number"
-                step="0.05"
+                aria-label="Bank rate percent" required step="0.01"
                 min="0"
                 max="30"
                 value={ratePercent}
-                onChange={(e) => setRatePercent(e.target.value)}
+                onChange={(e) => {setManualRate(true); setEffectiveDate(""); setRatePercent(e.target.value);}}
                 className="mt-1 h-10 w-full rounded-md border border-[#cbd5e1] px-3 font-mono text-sm"
               />
               <p className="mt-1 text-[11px] text-[#047857]">
-                Sec 16 rate = 3 × bank rate ={" "}
+                Estimate uses 3 × bank rate ={" "}
                 <strong className="font-mono">{effectiveAnnual.toFixed(2)}% p.a.</strong>
               </p>
             </div>
+            <label className="text-xs text-slate-700">Rate effective date, if verified
+              <input type="date" className="mt-1 block w-full rounded-md border p-2" value={effectiveDate}
+                onChange={e=>setEffectiveDate(e.target.value)}/>
+            </label>
+            <p className="text-xs text-slate-600">Applied source · {state.settings.rate?.source??"unknown"}.
+              Retrieved {state.settings.rate?.retrievedAt??"date unknown"}. One rate is applied to all periods.
+              The effective date is recorded for review.</p>
+            {validation && <p role="alert" className="text-sm text-red-700">{validation}</p>}
           </div>
         </div>
 
@@ -269,7 +334,7 @@ export default function SettingsPage() {
             <div>
               <label className="block text-xs font-medium text-[#475569]">Supplier Name</label>
               <input
-                value={name}
+                readOnly={demo} value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="mt-1 h-10 w-full rounded-md border border-[#cbd5e1] px-3 text-sm"
               />
@@ -278,7 +343,7 @@ export default function SettingsPage() {
               <label className="block text-xs font-medium text-[#475569]">Supplier Email</label>
               <input
                 type="email"
-                value={email}
+                readOnly={demo} value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 h-10 w-full rounded-md border border-[#cbd5e1] px-3 text-sm"
               />
@@ -286,7 +351,7 @@ export default function SettingsPage() {
             <div>
               <label className="block text-xs font-medium text-[#475569]">Phone</label>
               <input
-                value={phone}
+                readOnly={demo} value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="mt-1 h-10 w-full rounded-md border border-[#cbd5e1] px-3 text-sm"
               />
@@ -332,7 +397,7 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-between border-t border-[#e2e8f0] pt-4">
           <span className="text-xs font-medium text-[#047857]">
-            {savedNotice ? "Saved — all calculations updated live!" : ""}
+            {savedNotice && saved ? "Saved — all calculations updated live!" : ""}
           </span>
           <button
             type="submit"

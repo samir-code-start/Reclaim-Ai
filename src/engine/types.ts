@@ -51,6 +51,7 @@ export interface Invoice {
   unreadableFields: string[];
   fieldQuotes: Record<string, string>;
   sourceFileName?: string;
+  sourceFingerprint?: string;
   createdAt: IsoDate;
 }
 
@@ -80,6 +81,9 @@ export interface GapAlert {
 }
 
 export interface InvoiceClockResult {
+  assumed: boolean;
+  warningFyEnd: IsoDate | null;
+  disputed: boolean;
   baseDate: IsoDate;
   baseSource: "acceptanceDate" | "deliveryDate" | "invoiceDate";
   creditDaysApplied: number;
@@ -103,6 +107,7 @@ export interface InterestPeriodBreakdown {
 }
 
 export interface InvoiceInterestResult {
+  capped: boolean;
   principalRemainingPaise: Paise;
   totalPaidPaise: Paise;
   interestPaise: Paise;
@@ -115,6 +120,14 @@ export interface InvoiceInterestResult {
 }
 
 export interface InvoiceComputation {
+  rawStage: Stage;
+  reference: {
+    clock: Calc<InvoiceClockResult>;
+    warningDate: IsoDate | null;
+    warningFyEnd: IsoDate | null;
+    exposure: Calc<boolean>;
+    interest: Calc<InvoiceInterestResult>;
+  };
   invoice: Invoice;
   payments: Payment[];
   clock: Calc<InvoiceClockResult>;
@@ -131,18 +144,28 @@ export interface PriorityFactor {
   detail: string;
 }
 
+export interface RateSource {
+  source: "default" | "manual" | "live" | "fallback" | "unknown";
+  retrievedAt: string | null;
+  effectiveDate: IsoDate | null;
+  sourceUrl: string | null;
+}
+
 export interface EngineSettings {
   bankRateBps: Bps;
+  rate?: RateSource;
+  disputes?: {buyerId:string; invoiceId?:string; businessDate:IsoDate}[];
 }
 
 export interface ActionRecommendation {
+  stage: Stage;
   tone: "monitor" | "soft" | "firm" | "urgent" | "escalate";
   headline: string;
   guidance: string;
   flags: Array<
     | "RECENT_PAYMENT_30D"
     | "CONSOLIDATE_3PLUS"
-    | "MSEFC_ELIGIBLE"
+    | "DISPUTED"
     | "MISSING_ACCEPTANCE_PROOF"
     | "BLOCKED_AGREEMENT"
     | "UNCONFIRMED_PENDING"
@@ -150,7 +173,22 @@ export interface ActionRecommendation {
   >;
 }
 
+export interface PrincipalBreakdown {
+  open: Paise;
+  overdue: Paise;
+  withinTerms: Paise;
+  blocked: Paise;
+  held: Paise;
+  overdueCount: number;
+}
+
 export interface BuyerCaseResult {
+  policy: ReturnType<typeof import("./policy").calculationPolicy>;
+  reference: { interestPaise: Paise; maxDaysOverdue: number; hasExposure: boolean };
+  residualInterestPaise: Paise;
+  disputedPaise: Paise;
+  futureInvoiceCount: number;
+  principal: PrincipalBreakdown;
   buyer: Buyer;
   asOf: IsoDate;
   bankRateBps: Bps;

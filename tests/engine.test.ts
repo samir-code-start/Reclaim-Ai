@@ -136,7 +136,7 @@ describe("Sec 16 compound interest (BigInt whole paise)", () => {
     expect(res.value.totalDuePaise).toBe(10_156_250);
   });
 
-  it("recalculates immediately on partial payment (principal-first placeholder)", () => {
+  it("preserves earlier accrual when principal changes after the receipt day", () => {
     const inv = makeInvoice({
       principalPaise: 100_000 * 100,
       acceptanceDate: "2026-01-01",
@@ -154,8 +154,10 @@ describe("Sec 16 compound interest (BigInt whole paise)", () => {
     const clock = computeClock(inv, "2026-03-01").value;
     const res = computeSec16Interest(inv.principalPaise, [pay], clock, "2026-03-01");
     expect(res.value.principalRemainingPaise).toBe(60_000 * 100);
-    // 60,000 * 0.015625 = ₹937.50 = 93750 paise
-    expect(res.value.interestPaise).toBe(93_750);
+    // Provisional arithmetic fixture, actual/365 rounded per segment.
+    // Feb 1–10 on 100,000 and Feb 11–Mar 1 on 60,000 at 18.75%.
+    expect(res.value.periods.map(row=>[row.days,row.interestPaise])).toEqual([[10,51_370],[19,58_562]]);
+    expect(res.value.interestPaise).toBe(109_932);
     expect(res.unverifiedNotes.some((n) => n.includes("principal-first"))).toBe(true);
   });
 });
@@ -190,6 +192,33 @@ describe("43B(h) flag, stage classification, and confirm gate", () => {
     expect(result.unconfirmedInvoiceCount).toBe(1);
     expect(result.totalPrincipalPaise).toBe(50_000 * 100);
     expect(result.gaps.some((g) => g.code === "UNCONFIRMED_INVOICE")).toBe(true);
+  });
+
+  it("excludes unconfirmed invoice gaps from priorityScore and recommendation flags (F-04)", () => {
+    const confirmed = makeInvoice({ id: "inv-c", status: "confirmed", principalPaise: 50_000 * 100 });
+    const withoutUnconfirmed = computeBuyerCase(baseBuyer, [confirmed], [], profileMicro, "2026-03-01");
+    const unconfirmedWithGaps = makeInvoice({
+      id: "inv-u",
+      status: "unconfirmed",
+      principalPaise: 999_000 * 100,
+      hasWrittenAgreement: true,
+      agreedCreditDays: null,
+      acceptanceDate: null,
+      deliveryDate: null,
+      unreadableFields: ["principalPaise"],
+    });
+    const withUnconfirmed = computeBuyerCase(
+      baseBuyer,
+      [confirmed, unconfirmedWithGaps],
+      [],
+      profileMicro,
+      "2026-03-01",
+    );
+    expect(withUnconfirmed.priorityScore).toBe(withoutUnconfirmed.priorityScore);
+    expect(withUnconfirmed.recommendation.flags).not.toContain("BLOCKED_AGREEMENT");
+    expect(withUnconfirmed.recommendation.flags).not.toContain("MISSING_ACCEPTANCE_PROOF");
+    expect(withUnconfirmed.recommendation.flags).toContain("UNCONFIRMED_PENDING");
+    expect(withUnconfirmed.gaps.some((g) => g.code === "UNCONFIRMED_INVOICE")).toBe(true);
   });
 });
 
@@ -230,5 +259,17 @@ describe("FIX_PROMPT edge-case regression tests", () => {
     expect(divRoundHalfUp(100n, 3n)).toBe(33n);
     expect(divRoundHalfUp(101n, 3n)).toBe(34n);
     expect(divRoundHalfUp(156_250n, 10_000n)).toBe(16n);
+  });
+
+  it("throws instead of silently overflowing MAX_SAFE_INTEGER in interest math (F-18)", () => {
+    const hugeInv = makeInvoice({
+      principalPaise: Number.MAX_SAFE_INTEGER,
+      acceptanceDate: "2026-01-01",
+      agreedCreditDays: 30,
+    });
+    const clock = computeClock(hugeInv, "2026-04-01").value;
+    expect(() => computeSec16Interest(hugeInv.principalPaise, [], clock, "2026-04-01")).toThrow(
+      /MAX_SAFE_INTEGER|overflow/i,
+    );
   });
 });

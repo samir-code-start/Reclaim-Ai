@@ -15,7 +15,7 @@ const MIME_BY_EXT: Record<string, string> = {
 function labelFromFileName(fileName: string): string {
   const base = fileName.replace(/\.[^.]+$/, "");
   return base
-    .replace(/^sample-\d+-/i, "")
+    .replace(/^(?:sample|demo)-\d+-/i, "")
     .replace(/[-_]+/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }

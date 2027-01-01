@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
-  Cog,
+
   Download,
   FilePlus2,
   Plus,
@@ -12,25 +12,34 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { promiseReport } from "@/engine/promises";
+import { buildBuyerMemory } from "@/engine/memory";
+import { todayIstIso } from "@/engine/dates";
+import { addPaise, principalBreakdown } from "@/engine/eligibility";
 import { exportCasesToCsv } from "@/engine/csv";
-import { formatDateDisplay, formatInrCompactPaise, formatInrPaise } from "@/engine/format";
+import { formatDateDisplay, formatInrPaise } from "@/engine/format";
 import { ProvenanceBadge, StageBadge } from "@/components/ProvenanceBadge";
+import { PortfolioComparison } from "@/components/PolicyComparison";
 import { useReclaim } from "@/components/ReclaimProvider";
 import { BuyerInputSchema } from "@/lib/schemas";
-import type { RbiRatePayload } from "@/lib/rbi-rates";
+import { BuyerPreview, needsAttention, RecoverySummary } from "@/components/RecoveryOverview";
 import { uid } from "@/lib/store";
 
 export default function DashboardPage() {
+  const { state: { isJudgeMode: demo } } = useReclaim();
   const {
     hydrated,
+    saved, readOnly, ensureCurrent,
     asOf,
     bankRateBps,
     state,
     cases,
+    updateSettings,
     loadSampleData,
     resetDemo,
     addBuyer,
     deleteBuyer,
+    restoreBuyer,
   } = useReclaim();
 
   const [showAddBuyer, setShowAddBuyer] = useState(false);
@@ -40,57 +49,29 @@ export default function DashboardPage() {
   const [gstin, setGstin] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [liveRbi, setLiveRbi] = useState<RbiRatePayload | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/rates/rbi")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: RbiRatePayload | null) => {
-        if (active && data) setLiveRbi(data);
-      })
-      .catch(() => {
-        // Keep silent; default cached rate remains displayed
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
+  const [filter, setFilter] = useState("");
+  const [attention, setAttention] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const preview = cases.find(c => c.buyer.id === selected);
+  const visible = cases.filter(c => (!attention || needsAttention(c)) &&
+    c.buyer.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  const memories = useMemo(() => new Map(cases.map(c => [c.buyer.id,
+    buildBuyerMemory(c, state.historyEvents ?? [], state.facts ?? [], asOf)])),
+    [cases,state.historyEvents,state.facts,asOf]);
   const totals = useMemo(() => {
-    let overduePrincipal = 0;
-    let overdueInvoiceCount = 0;
-    let totalInterest = 0;
-    let totalDue = 0;
-    let flagged43BhCount = 0;
-    let unconfirmedCount = 0;
-
-    for (const c of cases) {
-      if (c.maxDaysOverdue > 0 && c.outstandingPrincipalPaise > 0) {
-        overduePrincipal += c.outstandingPrincipalPaise;
-      }
-      overdueInvoiceCount += c.invoices.filter(
-        (i) => i.invoice.status === "confirmed" && i.clock.value.daysOverdue > 0,
-      ).length;
-      totalInterest += c.totalInterestPaise;
-      totalDue += c.totalDuePaise;
-      if (c.hasExposure43Bh) flagged43BhCount += 1;
-      unconfirmedCount += c.unconfirmedInvoiceCount;
-    }
+    const principal = principalBreakdown(cases.flatMap(c => c.invoices));
     return {
-      overduePrincipal,
-      overdueInvoiceCount,
-      totalInterest,
-      totalDue,
-      flagged43BhCount,
-      unconfirmedCount,
+      ...principal,
+      residual: cases.reduce((a,c)=>addPaise(a,c.residualInterestPaise),0),
+      disputed: cases.reduce((a,c)=>addPaise(a,c.disputedPaise),0),
+      future: cases.reduce((a,c)=>a+c.futureInvoiceCount,0),
+      totalInterest: cases.reduce((a,c) => addPaise(a, c.totalInterestPaise), 0),
+      flagged43BhCount: cases.filter(c => c.hasExposure43Bh).length,
     };
   }, [cases]);
 
   const checklistItems = [
     { done: state.checklist.loadedSample, label: "Load sample data", tag: null },
-    { done: state.checklist.uploadedInvoice, label: "Extract invoice", tag: "AI" },
-    { done: state.checklist.confirmedInvoice, label: "Confirm gate", tag: null },
     { done: state.checklist.recordedPayment, label: "Record payment", tag: null },
     { done: state.checklist.draftedEmail, label: "Guard email draft", tag: null },
   ];
@@ -107,11 +88,11 @@ export default function DashboardPage() {
     addBuyer({
       id: uid("buyer"),
       name: parsed.data.name,
-      email: parsed.data.email || "accounts@example.invalid",
+      email: parsed.data.email,
       phone: parsed.data.phone ?? "",
       gstin: parsed.data.gstin || undefined,
       provenance: "manual",
-      createdAt: asOf,
+      createdAt: todayIstIso(),
     });
     setName("");
     setEmail("");
@@ -122,6 +103,9 @@ export default function DashboardPage() {
 
   const handleResetDemo = () => {
     resetDemo();
+    setFilter("");
+    setAttention(false);
+    setSelected(null);
     setShowAddBuyer(false);
     setName("");
     setEmail("");
@@ -134,12 +118,12 @@ export default function DashboardPage() {
 
   const handleLoadSample = () => {
     loadSampleData();
-    setStatusNotice("Loaded Judge Demo Pack: 8 buyers, 12 invoices, 2 partial payments.");
+    setStatusNotice("Loaded sample data · 8 buyers, 12 invoices, 2 partial payments.");
     setTimeout(() => setStatusNotice(null), 4000);
   };
 
-  const handleExportCsv = () => {
-    if (cases.length === 0) return;
+  const handleExportCsv = async () => {
+    if (!saved || cases.length === 0 || !await ensureCurrent()) return;
     const csv = exportCasesToCsv(cases);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -164,73 +148,70 @@ export default function DashboardPage() {
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-[#0f172a]">
+            <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-900">
               Recovery Dashboard
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-md border border-[#bae6fd] bg-[#f0f9ff] px-2 py-0.5 text-[11px] font-semibold text-[#0369a1]">
-              <Cog className="h-3 w-3 text-[#0284c7]" />
-              Engine
-            </span>
-            {liveRbi && (
-              <Link
-                href="/settings"
-                title={liveRbi.note}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition hover:opacity-85 ${liveRbi.source === "live"
-                  ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857]"
-                  : "border-[#fde68a] bg-[#fffbeb] text-[#92400e]"
-                  }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${liveRbi.source === "live" ? "bg-[#059669]" : "bg-[#d97706]"
-                    }`}
-                />
-                {liveRbi.source === "live"
-                  ? `Live RBI ${liveRbi.bankRatePercent}%`
-                  : `Cached RBI ${liveRbi.bankRatePercent}%`}
-              </Link>
-            )}
           </div>
-          <p className="font-mono text-[13px] text-[#64748b] tabular-nums">
-            Computed live in whole integer paise · RBI bank rate {(bankRateBps / 100).toFixed(2)}% (3× ={" "}
+          <p className="text-sm text-slate-600">As of {formatDateDisplay(asOf)} (IST)</p>
+          <p className="text-xs text-slate-500 tabular-nums">
+            Applied rate · {state.settings.rate?.source??"unknown"} · {(bankRateBps / 100).toFixed(2)}% (3× ={" "}
             {((bankRateBps * 3) / 100).toFixed(2)}% p.a.)
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
-          <button
+        <div className="dashboard-actions flex flex-wrap items-center gap-2 lg:justify-end">
+          {!demo && <button
             type="button"
+            disabled={!saved || readOnly}
             onClick={() => setShowAddBuyer((v) => !v)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-[#0f172a] transition hover:bg-[#f8fafc]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-slate-900 transition hover:bg-slate-50"
           >
-            <Plus className="h-3.5 w-3.5 shrink-0 text-[#334155]" />
+            <Plus className="h-3.5 w-3.5 shrink-0" />
             Add Buyer
-          </button>
+          </button>}
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={cases.length === 0}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#a7f3d0] bg-[#ecfdf5] px-3 text-[13px] font-semibold text-[#047857] transition hover:bg-[#d1fae5] disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={!saved || cases.length === 0}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 px-3 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
-            Export CSV
+            Export CSV report
           </button>
-          <button
-            type="button"
-            onClick={handleLoadSample}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-[#0f172a] transition hover:bg-[#f8fafc]"
-          >
-            <RotateCw className="h-3.5 w-3.5 shrink-0 text-[#334155]" />
-            {state.sampleLoaded ? "Reload Sample Data" : "Load Sample Data"}
-          </button>
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-md border border-[#fecdd3] bg-white px-3 text-[13px] font-medium text-[#be123c] transition hover:bg-[#fff1f2]"
-          >
-            Reset Demo
-          </button>
+          {state.isJudgeMode && cases.length > 0 && (
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-slate-900 transition hover:bg-slate-50"
+            >
+              <RotateCw className="h-3.5 w-3.5 shrink-0" />
+              {state.sampleLoaded ? "Reload Sample Data" : "Load Sample Data"}
+            </button>
+          )}
+          {state.isJudgeMode && cases.length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-md border border-slate-200 px-3 text-[13px] font-medium transition"
+            >
+              Reset Demo
+            </button>
+          )}
         </div>
       </div>
+
+      {demo && state.sampleLoaded && cases.some(c=>c.buyer.id==="demo-b03") && (
+        <section aria-label="Guided example" className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-sm">
+          <div className="min-w-0">
+            <h2 className="font-semibold">Which Crestline invoice is overdue?</h2>
+            <p className="mt-1 text-slate-600">Compare the two invoices on 22 Dec 2026. A promise leaves the balance unchanged.</p>
+          </div>
+          {asOf==="2026-12-22" ?
+            <Link href="/buyer/demo-b03#case-summary" className="entry-accent inline-flex min-h-11 items-center font-semibold">Check Crestline evidence →</Link> :
+            <button disabled={!saved} onClick={()=>updateSettings({asOfOverride:"2026-12-22"})}
+              className="entry-primary min-h-11 rounded-full px-4 font-medium text-white">View 22 Dec 2026</button>}
+        </section>
+      )}
 
       {statusNotice && (
         <div className="flex items-center justify-between rounded-md border border-[#a7f3d0] bg-[#ecfdf5] px-4 py-2 text-[12px] font-medium text-[#047857]">
@@ -249,9 +230,9 @@ export default function DashboardPage() {
       {showAddBuyer && (
         <form
           onSubmit={handleCreateBuyer}
-          className="rounded-lg border border-[#e2e8f0] bg-white p-5 shadow-sm"
+          className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
         >
-          <h2 className="text-[14px] font-semibold text-[#0f172a]">New Buyer</h2>
+          <h2 className="text-[14px] font-semibold text-slate-900">New Buyer</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <input
               required
@@ -299,230 +280,185 @@ export default function DashboardPage() {
         </form>
       )}
 
-      {/* Demo Checklist Stepper */}
-      <div className="flex flex-col items-start gap-3 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 sm:flex-row sm:items-center">
-        <span className="shrink-0 text-[12px] font-semibold text-[#475569]">
-          Demo checklist · {doneCount} of 5
-        </span>
-        <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-          {checklistItems.map((item, idx) => (
-            <React.Fragment key={item.label}>
-              <div
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium ${item.done
-                  ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857]"
-                  : "border-[#e2e8f0] bg-white text-[#334155]"
-                  }`}
-              >
-                {item.done ? (
-                  <Check className="h-3 w-3 text-[#059669]" />
-                ) : (
-                  <span className="h-3 w-3 rounded-full border border-[#94a3b8]" />
-                )}
-                <span>{item.label}</span>
-                {item.tag && (
-                  <span className="rounded bg-[#f5f3ff] px-1 text-[10px] font-semibold text-[#6d28d9]">
-                    {item.tag}
-                  </span>
-                )}
-              </div>
-              {idx < checklistItems.length - 1 && (
-                <span className="h-px w-4 shrink-0 bg-[#cbd5e1]" />
-              )}
-            </React.Fragment>
-          ))}
-        </div>
-      </div>
+      {state.isJudgeMode && cases.length === 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-5">
+          <div>
+            <h2 className="font-semibold text-emerald-950">Explore your temporary workspace</h2>
+            <p className="mt-1 text-sm text-emerald-900">
+              Load 8 buyers, 12 invoices and 2 receipts, or select a sample invoice to confirm individually.
+            </p>
+          </div>
+          <button type="button" onClick={handleLoadSample}
+            className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+            Load Sample Data
+          </button>
+        </section>
+      )}
 
-      {/* 4 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-5 py-4">
-          <span className="text-[12px] font-medium text-[#64748b]">Overdue Principal</span>
-          <span className="font-mono text-[26px] font-semibold leading-tight text-[#0f172a] tabular-nums">
-            {formatInrCompactPaise(totals.overduePrincipal)}
-          </span>
-          <span className="text-[12px] text-[#64748b]">
-            {cases.length} buyer(s) · {totals.overdueInvoiceCount} overdue invoice(s)
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-5 py-4">
-          <span className="text-[12px] font-medium text-[#64748b]">
-            Sec 16 Interest @ {((bankRateBps * 3) / 100).toFixed(2)}% p.a.
-          </span>
-          <span className="font-mono text-[26px] font-semibold leading-tight text-[#047857] tabular-nums">
-            {formatInrCompactPaise(totals.totalInterest)}
-          </span>
-          <span className="text-[12px] text-[#64748b] tabular-nums">
-            {formatInrPaise(totals.totalInterest)} · compounded monthly
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-5 py-4">
-          <span className="text-[12px] font-medium text-[#64748b]">Total Confirmed Due</span>
-          <span className="font-mono text-[26px] font-semibold leading-tight text-[#0f172a] tabular-nums">
-            {formatInrCompactPaise(totals.totalDue)}
-          </span>
-          <span className="text-[12px] text-[#64748b]">
-            {totals.unconfirmedCount > 0
-              ? `${totals.unconfirmedCount} unconfirmed excluded`
-              : "All active invoices confirmed"}
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-5 py-4">
-          <span className="text-[12px] font-medium text-[#92400e]">
-            Sec 43B(h) Tax Deferral Flags
-          </span>
-          <span className="font-mono text-[26px] font-semibold leading-tight text-[#b45309] tabular-nums">
-            {totals.flagged43BhCount}
-          </span>
-          <span className="text-[12px] text-[#92400e]">Flag only, not a tax bill</span>
-        </div>
+      <RecoverySummary cases={cases}/>
+      <div className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200 p-5 text-xs text-slate-600 lg:grid-cols-4">
+        {([["Total open", totals.open], ["Within terms", totals.withinTerms], ["Blocked", totals.blocked], ["Held separately", totals.held]] as const)
+          .map(([label,value]) => <div key={label}>{label}
+            <p className="mt-1 text-base font-medium text-slate-900 tabular-nums">{formatInrPaise(value)}</p>
+          </div>)}
+        <p className="col-span-full border-t border-slate-200 pt-3 leading-5">
+          Estimated interest {formatInrPaise(totals.totalInterest)} · Calendar estimate · {totals.flagged43BhCount} buyers flagged for 43B(h) review
+          {totals.residual>0 && <> · Includes {formatInrPaise(totals.residual)} on settled principal for review</>}
+          {totals.disputed>0 && <> · Disputed within blocked {formatInrPaise(totals.disputed)}</>}
+          {totals.future>0 && <> · {totals.future} later issues excluded</>}
+          <Link href="/settings" className="entry-accent ml-2 underline">Date and rate settings</Link>
+        </p>
       </div>
 
       {/* Ranked Priority List */}
       {cases.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-6 py-12 text-center">
           <Users className="mx-auto h-8 w-8 text-[#94a3b8]" />
-          <h2 className="mt-3 text-[16px] font-semibold text-[#0f172a]">Your workspace is empty</h2>
+          <h2 className="mt-3 text-[16px] font-semibold text-slate-900">Your workspace is empty</h2>
           <p className="mt-1 text-[13px] text-[#64748b]">
-            Load the 12 synthetic sample invoices across 8 buyers to run the live engine, or add your own buyer and upload a PDF.
+            {state.isJudgeMode
+              ? "Your demo records stay in this tab. Use synthetic data only."
+              : "Add your first buyer or upload an invoice to start tracking payments."}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex items-center gap-2 rounded-md bg-[#059669] px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-[#047857]"
-            >
-              <RotateCw className="h-4 w-4" />
-              Load Sample Data
-            </button>
             <Link
               href="/invoices/new"
-              className="inline-flex items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
+              className="inline-flex items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-900 hover:bg-slate-50"
             >
               <FilePlus2 className="h-4 w-4" />
-              Add First Invoice
+              {demo ? "Choose a sample invoice" : "Add First Invoice"}
             </Link>
           </div>
         </div>
       ) : (
-        <section className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-          <div className="flex flex-col justify-between gap-1 border-b border-[#e2e8f0] px-5 py-4 sm:flex-row sm:items-center">
+        <section id="buyers" className="scroll-mt-28 rounded-xl border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5">
             <div>
-              <h2 className="text-[16px] font-semibold text-[#0f172a]">
-                Today&apos;s Ranked Priority List ({cases.length})
-              </h2>
-              <p className="text-[12px] text-[#64748b]">
-                Ranked by overdue amount, days overdue, interest, 43B(h) flag, and evidence strength
-              </p>
+              <h2 className="text-lg font-semibold tracking-tight">Today’s priorities</h2>
+              <p className="text-xs text-slate-600">Engine rank · {visible.length} of {cases.length} buyers</p>
             </div>
-            <span className="font-mono text-[12px] text-[#64748b] tabular-nums">
-              As of {formatDateDisplay(asOf)} (IST)
-            </span>
+            <div className="flex flex-wrap gap-2">
+              <input aria-label="Filter buyers" placeholder="Filter buyers" type="search" value={filter}
+                onChange={e => setFilter(e.target.value)} className="w-40 max-w-full rounded-lg border border-slate-200 px-3 text-sm"/>
+              <button aria-pressed={attention} onClick={() => setAttention(!attention)}
+                className="rounded-full border border-slate-200 px-3 text-xs font-medium aria-pressed:bg-indigo-50 aria-pressed:text-indigo-800">Needs attention</button>
+            </div>
           </div>
-
-          <div className="hidden grid-cols-[64px_1fr_220px_140px] items-center gap-4 border-b border-[#e2e8f0] bg-[#f8fafc] px-5 py-2 text-[11px] font-semibold text-[#64748b] md:grid">
-            <span>Score</span>
-            <span>Buyer and status</span>
-            <span className="text-right">Total due</span>
-            <span className="text-right">Actions</span>
-          </div>
-
-          <div className="divide-y divide-[#f1f5f9]">
-            {cases.map((c) => {
-              const scoreClass =
-                c.priorityScore >= 70
-                  ? "border-[#fecdd3] bg-[#fff1f2] text-[#be123c]"
-                  : c.priorityScore >= 40
-                    ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
-                    : "border-[#e2e8f0] bg-[#f1f5f9] text-[#334155]";
-
-              return (
-                <div
-                  key={c.buyer.id}
-                  className="grid grid-cols-1 gap-3 px-5 py-4 transition hover:bg-[#f8fafc] md:grid-cols-[64px_1fr_220px_140px] md:items-start md:gap-4"
-                >
-                  <div className="flex items-start gap-3 md:block">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border font-mono text-[16px] font-semibold tabular-nums ${scoreClass}`}
-                    >
-                      {c.priorityScore}
-                    </div>
-                    <div className="md:hidden">
-                      <Link
-                        href={`/buyer/${c.buyer.id}`}
-                        className="text-[14px] font-semibold text-[#0f172a] hover:text-[#047857]"
-                      >
-                        {c.buyer.name}
-                      </Link>
-                    </div>
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Link
-                      href={`/buyer/${c.buyer.id}`}
-                      className="hidden text-[14px] font-semibold text-[#0f172a] hover:text-[#047857] hover:underline md:inline"
-                    >
-                      {c.buyer.name}
-                    </Link>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StageBadge stage={c.stage} label={c.stageLabel} />
-                      <ProvenanceBadge type={c.buyer.provenance} />
-                      {c.hasExposure43Bh && (
-                        <span className="rounded border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[11px] font-medium text-[#b45309]">
-                          43B(h) flag
-                        </span>
-                      )}
-                      {c.unconfirmedInvoiceCount > 0 && (
-                        <span className="rounded border border-[#ddd6fe] bg-[#f5f3ff] px-1.5 py-0.5 text-[11px] font-medium text-[#6d28d9]">
-                          {c.unconfirmedInvoiceCount} unconfirmed
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-[12px] text-[#475569]">
-                      <strong>Next:</strong> {c.recommendation.headline} · <strong>Why:</strong>{" "}
-                      {c.priorityReason}
-                      {c.earliestDueDate ? ` · Due ${formatDateDisplay(c.earliestDueDate)}` : ""}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col md:items-end">
-                    <span className="font-mono text-[16px] font-semibold text-[#0f172a] tabular-nums">
-                      {formatInrPaise(c.totalDuePaise)}
-                    </span>
-                    <span className="font-mono text-[12px] text-[#64748b] tabular-nums">
-                      P {formatInrCompactPaise(c.outstandingPrincipalPaise)} + I{" "}
-                      {formatInrCompactPaise(c.totalInterestPaise)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 md:justify-end">
-                    <Link
-                      href={`/buyer/${c.buyer.id}`}
-                      className="inline-flex items-center rounded-md bg-[#0f172a] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#1e293b]"
-                    >
-                      Open
-                    </Link>
-                    <button
-                      onClick={() => {
-                        if (confirm(`Delete ${c.buyer.name} and all its invoices/payments?`)) {
-                          deleteBuyer(c.buyer.id);
-                        }
-                      }}
-                      title="Delete buyer"
-                      className="inline-flex items-center rounded-md border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] font-medium text-[#be123c] transition hover:bg-[#fff1f2]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+          {!visible.length && <p role="status" className="p-5 text-sm">No buyers match these filters.
+            <button className="entry-accent ml-2 underline" onClick={() => {setAttention(false); setFilter("");}}>Clear filters</button>
+          </p>}
+          {visible.map(c => {
+            const reminders = promiseReport(c,state.facts);
+            const memory = memories.get(c.buyer.id)!;
+            const href = "/buyer/" + encodeURIComponent(c.buyer.id);
+            return <article key={c.buyer.id} className="priority-row">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-slate-100 px-2 py-1 text-xs tabular-nums" title="Priority score">Score {c.priorityScore}</span>
+                  <Link className="font-semibold hover:underline" href={href}>{c.buyer.name}</Link>
                 </div>
-              );
-            })}
-          </div>
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  <StageBadge stage={c.stage} label={c.stageLabel}/>
+                  <ProvenanceBadge type={c.buyer.provenance}/>
+                  {c.hasExposure43Bh && <span>43B(h) flag</span>}
+                  {c.unconfirmedInvoiceCount > 0 && <span>{c.unconfirmedInvoiceCount} unconfirmed</span>}
+                </div>
+                <p className="text-xs leading-5 text-slate-600">Why this rank · {c.priorityReason}</p>
+                {reminders.action ? <Link className="entry-accent block text-sm font-medium" href={href + "#replies"}>{reminders.action}</Link>
+                  : <p className="text-sm font-medium">Suggested action · {c.recommendation.headline}</p>}
+                {memory.hasSufficientHistory && (
+                  <p className="text-xs text-indigo-800">Memory · {memory.recommendationReason}</p>
+                )}
+                {reminders.rows.length > 0 && <p className="text-xs text-slate-600">Promise reliability · {reminders.reliability}</p>}
+              </div>
+              <div className="space-y-1 text-xs text-slate-600 tabular-nums">
+                <p className="text-base font-semibold text-slate-900">{formatInrPaise(c.principal.overdue)} overdue</p>
+                <p>{c.maxDaysOverdue} days overdue{c.earliestDueDate && " · Due " + formatDateDisplay(c.earliestDueDate)}</p>
+                <p>Open {formatInrPaise(c.principal.open)}</p>
+                <p>Est. interest {formatInrPaise(c.totalInterestPaise)}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button className="entry-primary px-3 py-2 text-xs font-medium text-white" aria-label={"Quick view " + c.buyer.name}
+                  onClick={() => setSelected(c.buyer.id)}>Quick view</button>
+                <Link className="entry-accent text-xs underline" href={href + "#invoices"}>Invoices</Link>
+                <button
+                  disabled={!saved || readOnly || (!state.isJudgeMode && (state.payments.some(p=>p.buyerId===c.buyer.id) || state.facts?.some(f=>f.buyerId===c.buyer.id)))}
+                  onClick={() => {
+                    const message = state.isJudgeMode
+                      ? `Delete ${c.buyer.name} and all its invoices/payments?`
+                      : `Delete ${c.buyer.name} and its invoices? Current snapshot mode overwrites previous data.`;
+                    if (confirm(message)) {
+                      deleteBuyer(c.buyer.id);
+                    }
+                  }}
+                  title="Delete buyer"
+                  className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-[#be123c] transition hover:bg-[#fff1f2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </article>;
+          })}
         </section>
+      )}
+      {preview && <BuyerPreview buyerCase={preview} close={() => setSelected(null)}/>}
+      {(state.archivedBuyers ?? []).length > 0 && (
+        <details className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+          <summary className="cursor-pointer font-medium text-slate-700">
+            Archived buyers ({(state.archivedBuyers ?? []).length}) · excluded from totals
+          </summary>
+          <div className="mt-3 space-y-2">
+            {(state.archivedBuyers ?? []).map((b) => (
+              <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                <span>{b.name}</span>
+                <button
+                  type="button"
+                  disabled={!saved || readOnly}
+                  onClick={() => restoreBuyer(b.id)}
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Restore buyer
+                </button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+      <PortfolioComparison cases={cases}/>
+      {/* Demo Checklist Stepper */}
+      {state.isJudgeMode && (
+        <div className="flex flex-col items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 sm:flex-row sm:items-center">
+          <span className="shrink-0 text-[12px] font-semibold text-slate-600">
+            Demo checklist · {doneCount} of {checklistItems.length}
+          </span>
+          <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+            {checklistItems.map((item, idx) => (
+              <React.Fragment key={item.label}>
+                <div
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium ${item.done
+                    ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#047857]"
+                    : "border-slate-200 bg-white text-slate-700"
+                    }`}
+                >
+                  {item.done ? (
+                    <Check className="h-3 w-3 text-[#059669]" />
+                  ) : (
+                    <span className="h-3 w-3 rounded-full border border-[#94a3b8]" />
+                  )}
+                  <span>{item.label}</span>
+                  {item.tag && (
+                    <span className="rounded bg-[#f5f3ff] px-1 text-[10px] font-semibold text-[#6d28d9]">
+                      {item.tag}
+                    </span>
+                  )}
+                </div>
+                {idx < checklistItems.length - 1 && (
+                  <span className="h-px w-4 shrink-0 bg-[#cbd5e1]" />
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );
