@@ -71,6 +71,14 @@ with sync_playwright() as pw:
     for path in ["dashboard", "buyer/demo-b03", "settings", "invoices/new", "about"]:
         p.goto(base+"/"+path)
         p.locator("main h1").first.wait_for()
+        if path == "about":
+            expect(p.locator("main")).to_contain_text("Synthetic demo")
+            expect(p.locator("main")).not_to_contain_text("Gemini")
+            expect(p.locator("main .about-notes li")).to_have_count(6)
+            expect(p.locator("main")).to_contain_text("Unverified")
+            for width in (320, 768, 1366):
+                p.set_viewport_size({"width":width, "height":820})
+                assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
         for mode in ["light", "dark"]:
             choose_theme(p, mode)
             p.wait_for_function("mode => document.documentElement.dataset.theme === mode", arg=mode)
