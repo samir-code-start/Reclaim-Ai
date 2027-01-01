@@ -356,4 +356,4 @@ Start with the [contributor guide](AGENTS.md). [Report a problem](https://github
 
 Built for [Irys Prove & Build, Challenge 02](https://hack2skill.com/event/irys_hackathon/). [Stateful Swarms](https://github.com/dl1683/irys-stateful-swarms) inspired the use of shared case history. Reclaim AI implements its own buyer memory and calculation engine.
 
-[MIT License](LICENSE) Â· Copyright Â© 2026 Samir Gunjite.
+[MIT License](LICENSE)  Copyright © 2026 Samir Gunjite.
