@@ -1,0 +1,10 @@
+/dump export-ignore
+"sample data" export-ignore
+/project-context export-ignore
+*.vcf export-ignore
+*.pdf export-ignore
+*.pem export-ignore
+*.key export-ignore
+*firebase-adminsdk*.json export-ignore
+.env* export-ignore
+.env.example -export-ignore

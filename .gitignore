@@ -4,6 +4,8 @@ node_modules/
 out/
 dist/
 coverage/
+.turbo/
+.cache/
 
 # Secrets & Env (NEVER commit)
 .env
@@ -11,6 +13,17 @@ coverage/
 !.env.example
 *firebase-adminsdk*.json
 service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Potential PII / Local Unverified Data
+*.vcf
+sample data/
+dump/
+project-context/
+Reclaim-AI-Recovery-Archive/
 
 # Misc / Logs / Reviews
 .DS_Store
@@ -19,10 +32,7 @@ service-account*.json
 .gemini-reviews/
 *.tsbuildinfo
 
-# Local-only assets, backups & agent config (NEVER commit to public repo)
-dump/
-sample data/
-GEMINI.md
-PLAN.md
-SUBMISSION_KIT.md
-Reclaim-AI-LARPATHON-Blueprint.pdf
+# Local OCR assets generated from locked dependencies
+/public/ocr/
+
+/public/downloads/*.zip
