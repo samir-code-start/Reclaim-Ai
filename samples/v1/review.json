@@ -1,0 +1,110 @@
+[
+  {
+    "number": "INVABC",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-10-01",
+    "delivery": "2026-10-01",
+    "accepted": "2026-10-02",
+    "principalPaise": 1800000,
+    "days": 30,
+    "terms": "Payment Terms: Net 30 Days (written)",
+    "file": "INVABC.png",
+    "scenario": "Approve, add a receipt, then inspect both locked links."
+  },
+  {
+    "number": "CAP-060",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-10-15",
+    "delivery": "2026-10-15",
+    "accepted": "2026-10-16",
+    "principalPaise": 1800000,
+    "days": 60,
+    "terms": "Payment Terms: Net 60 Days (written)",
+    "file": "CAP-060.png",
+    "scenario": "Written term exceeds the current 45-day cap."
+  },
+  {
+    "number": "BLOCK-01",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-09-05",
+    "delivery": "2026-09-05",
+    "accepted": "2026-09-06",
+    "principalPaise": 1800000,
+    "days": null,
+    "terms": "Written agreement referenced. Credit period illegible.",
+    "file": "BLOCK-01.png",
+    "scenario": "Written agreement with unreadable days. Hold and request evidence."
+  },
+  {
+    "number": "DUE-TODAY",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-12-06",
+    "delivery": "2026-12-06",
+    "accepted": "2026-12-07",
+    "principalPaise": 1800000,
+    "days": 15,
+    "terms": "Payment Terms: Net 15 Days (written)",
+    "file": "DUE-TODAY.png",
+    "scenario": "Due on 22 Dec. No reminder until 23 Dec."
+  },
+  {
+    "number": "PAID-01",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-10-02",
+    "delivery": "2026-10-02",
+    "accepted": "2026-10-03",
+    "principalPaise": 1800000,
+    "days": 30,
+    "terms": "Payment Terms: Net 30 Days (written)",
+    "file": "PAID-01.png",
+    "scenario": "Apply the full receipt. Exclude from reminders."
+  },
+  {
+    "number": "HOLD-01",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-09-01",
+    "delivery": null,
+    "accepted": null,
+    "principalPaise": 1800000,
+    "days": 30,
+    "terms": "Payment Terms: Net 30 Days (written)",
+    "file": "HOLD-01.png",
+    "scenario": "No delivery or acceptance. Save unconfirmed, then reject in a separate run."
+  },
+  {
+    "number": "FY-01",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2027-03-01",
+    "delivery": "2027-03-01",
+    "accepted": "2027-03-02",
+    "principalPaise": 1800000,
+    "days": 15,
+    "terms": "Payment Terms: Net 15 Days (written)",
+    "file": "FY-01.png",
+    "scenario": "Use 31 Mar and 1 Apr 2027 for year-end review."
+  },
+  {
+    "number": "CONFLICT-01",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-11-10",
+    "delivery": "2026-11-10",
+    "accepted": "2026-11-11",
+    "principalPaise": 1800000,
+    "days": 30,
+    "terms": "Payment Terms: Net 30 Days (written)",
+    "file": "CONFLICT-01.png",
+    "scenario": "Compare the disputed acceptance date with the receiving note."
+  },
+  {
+    "number": "PAISE-01",
+    "buyer": "Nila Process Works (Demo)",
+    "invoiceDate": "2026-10-31",
+    "delivery": "2026-10-31",
+    "accepted": "2026-11-01",
+    "principalPaise": 1800051,
+    "days": 30,
+    "terms": "Payment Terms: Net 30 Days (written)",
+    "file": "PAISE-01.png",
+    "scenario": "Preserve 51 paise through import and export."
+  }
+]

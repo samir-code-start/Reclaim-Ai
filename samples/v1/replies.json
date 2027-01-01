@@ -1,0 +1,79 @@
+[
+  {
+    "id": "01",
+    "invoice": "RCL/26-27/001",
+    "received": "2026-12-07",
+    "text": "We will pay INR 20,000 by 10 Dec 2026.",
+    "reviewCase": "promise"
+  },
+  {
+    "id": "02",
+    "invoice": "RCL/26-27/004",
+    "received": "2026-12-01",
+    "text": "We will pay INR 50,000 by 5 Dec 2026.",
+    "reviewCase": "partial"
+  },
+  {
+    "id": "03",
+    "invoice": "RCL/26-27/006",
+    "received": "2026-12-10",
+    "text": "We will settle INR 61,360 by 18 Dec 2026.",
+    "reviewCase": "expired"
+  },
+  {
+    "id": "04",
+    "invoice": "RCL/26-27/009",
+    "received": "2026-12-21",
+    "text": "We will pay INR 55,460 on 28 Dec 2026.",
+    "reviewCase": "pending"
+  },
+  {
+    "id": "05",
+    "invoice": "RCL/26-27/007",
+    "received": "2026-12-20",
+    "text": "We dispute the quantity delivered. Please send the signed delivery note.",
+    "reviewCase": "dispute"
+  },
+  {
+    "id": "06",
+    "invoice": "RCL/26-27/010",
+    "received": "2026-12-17",
+    "text": "Our accounts team is closing the books. We cannot confirm a payment date yet.",
+    "reviewCase": "excuse"
+  },
+  {
+    "id": "07",
+    "invoice": "RCL/26-27/011",
+    "received": "2026-12-19",
+    "text": "We already paid INR 147,500 on 18 Dec 2026. Please close this invoice.",
+    "reviewCase": "unverified-claim"
+  },
+  {
+    "id": "08",
+    "invoice": "RCL/26-27/006",
+    "received": "2026-12-21",
+    "text": "We should be able to clear this next Friday.",
+    "reviewCase": "ambiguous"
+  },
+  {
+    "id": "09",
+    "invoice": "RCL/26-27/004",
+    "received": "2026-12-06",
+    "text": "We transferred INR 40,000 on 5 Dec 2026.",
+    "reviewCase": "conflict"
+  },
+  {
+    "id": "10",
+    "invoice": "RCL/26-27/002",
+    "received": "2026-12-01",
+    "text": "We will pay INR 76,700 by 12 Dec 2026.",
+    "reviewCase": "expired"
+  },
+  {
+    "id": "11",
+    "invoice": "RCL/26-27/003",
+    "received": "2026-12-01",
+    "text": "We will pay INR 53,100 by 15 Dec 2026.",
+    "reviewCase": "expired"
+  }
+]

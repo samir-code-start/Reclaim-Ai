@@ -1,0 +1,241 @@
+[
+  {
+    "id": "demo-inv-001",
+    "buyerId": "demo-b01",
+    "buyer": "Aarav Industrial Fabricators Pvt. Ltd.",
+    "number": "RCL/26-27/001",
+    "invoiceDate": "2026-08-01",
+    "delivery": "2026-08-01",
+    "accepted": "2026-08-02",
+    "principalPaise": 11800000,
+    "terms": "Payment Terms: Net 30 Days (PO AIF/PO/118)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/001",
+      "Invoice Date: 01-Aug-2026",
+      "Acceptance Date: 02-Aug-2026",
+      "Grand Total Rs. 118,000.00",
+      "Payment Terms: Net 30 Days (PO AIF/PO/118)"
+    ],
+    "file": "demo-01-rcl-001.png"
+  },
+  {
+    "id": "demo-inv-002",
+    "buyerId": "demo-b01",
+    "buyer": "Aarav Industrial Fabricators Pvt. Ltd.",
+    "number": "RCL/26-27/002",
+    "invoiceDate": "2026-08-20",
+    "delivery": "2026-08-20",
+    "accepted": "2026-08-21",
+    "principalPaise": 7670000,
+    "terms": "Payment Terms: Net 30 Days (PO AIF/PO/124)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/002",
+      "Invoice Date: 20-Aug-2026",
+      "Acceptance Date: 21-Aug-2026",
+      "Grand Total Rs. 76,700.00",
+      "Payment Terms: Net 30 Days (PO AIF/PO/124)"
+    ],
+    "file": "demo-02-rcl-002.png"
+  },
+  {
+    "id": "demo-inv-003",
+    "buyerId": "demo-b01",
+    "buyer": "Aarav Industrial Fabricators Pvt. Ltd.",
+    "number": "RCL/26-27/003",
+    "invoiceDate": "2026-09-05",
+    "delivery": "2026-09-05",
+    "accepted": "2026-09-06",
+    "principalPaise": 5310000,
+    "terms": "Payment Terms: Net 30 Days (PO AIF/PO/131)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/003",
+      "Invoice Date: 05-Sep-2026",
+      "Acceptance Date: 06-Sep-2026",
+      "Grand Total Rs. 53,100.00",
+      "Payment Terms: Net 30 Days (PO AIF/PO/131)"
+    ],
+    "file": "demo-03-rcl-003.png"
+  },
+  {
+    "id": "demo-inv-004",
+    "buyerId": "demo-b02",
+    "buyer": "BluePeak Food Processing LLP",
+    "number": "RCL/26-27/004",
+    "invoiceDate": "2026-10-10",
+    "delivery": "2026-10-10",
+    "accepted": "2026-10-11",
+    "principalPaise": 9440000,
+    "terms": "Payment Terms: Net 30 Days (PO BFP/PO/207)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/004",
+      "Invoice Date: 10-Oct-2026",
+      "Acceptance Date: 11-Oct-2026",
+      "Grand Total Rs. 94,400.00",
+      "Payment Terms: Net 30 Days (PO BFP/PO/207)"
+    ],
+    "file": "demo-04-rcl-004.png"
+  },
+  {
+    "id": "demo-inv-005",
+    "buyerId": "demo-b02",
+    "buyer": "BluePeak Food Processing LLP",
+    "number": "RCL/26-27/005",
+    "invoiceDate": "2026-11-01",
+    "delivery": "2026-11-01",
+    "accepted": "2026-11-02",
+    "principalPaise": 4248000,
+    "terms": "Payment Terms: Net 30 Days (PO BFP/PO/219)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/005",
+      "Invoice Date: 01-Nov-2026",
+      "Acceptance Date: 02-Nov-2026",
+      "Grand Total Rs. 42,480.00",
+      "Payment Terms: Net 30 Days (PO BFP/PO/219)"
+    ],
+    "file": "demo-05-rcl-005.png"
+  },
+  {
+    "id": "demo-inv-006",
+    "buyerId": "demo-b03",
+    "buyer": "Crestline Packaging Industries",
+    "number": "RCL/26-27/006",
+    "invoiceDate": "2026-11-20",
+    "delivery": "2026-11-20",
+    "accepted": "2026-11-21",
+    "principalPaise": 6136000,
+    "terms": "No written agreement; 15-day default",
+    "days": null,
+    "quotes": [
+      "Invoice No.: RCL/26-27/006",
+      "Invoice Date: 20-Nov-2026",
+      "Acceptance Date: 21-Nov-2026",
+      "Grand Total Rs. 61,360.00",
+      "No written agreement; 15-day default"
+    ],
+    "file": "demo-06-rcl-006.png"
+  },
+  {
+    "id": "demo-inv-007",
+    "buyerId": "demo-b04",
+    "buyer": "Deccan Auto Systems Pvt. Ltd.",
+    "number": "RCL/26-27/007",
+    "invoiceDate": "2026-11-01",
+    "delivery": "2026-11-01",
+    "accepted": null,
+    "principalPaise": 10738000,
+    "terms": "Payment Terms: Net 30 Days (PO DAS/PO/055)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/007",
+      "Invoice Date: 01-Nov-2026",
+      "Grand Total Rs. 107,380.00",
+      "Payment Terms: Net 30 Days (PO DAS/PO/055)"
+    ],
+    "file": "demo-07-rcl-007.png"
+  },
+  {
+    "id": "demo-inv-008",
+    "buyerId": "demo-b05",
+    "buyer": "Eastern Office Solutions",
+    "number": "RCL/26-27/008",
+    "invoiceDate": "2026-12-10",
+    "delivery": "2026-12-10",
+    "accepted": "2026-12-11",
+    "principalPaise": 2832000,
+    "terms": "Payment Terms: Net 30 Days (PO EOS/PO/301)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/008",
+      "Invoice Date: 10-Dec-2026",
+      "Acceptance Date: 11-Dec-2026",
+      "Grand Total Rs. 28,320.00",
+      "Payment Terms: Net 30 Days (PO EOS/PO/301)"
+    ],
+    "file": "demo-08-rcl-008.png"
+  },
+  {
+    "id": "demo-inv-009",
+    "buyerId": "demo-b06",
+    "buyer": "ForgeWorks Engineering",
+    "number": "RCL/26-27/009",
+    "invoiceDate": "2026-12-01",
+    "delivery": "2026-12-01",
+    "accepted": "2026-12-02",
+    "principalPaise": 5546000,
+    "terms": "Payment Terms: Net 13 Days (PO FWE/PO/411)",
+    "days": 13,
+    "quotes": [
+      "Invoice No.: RCL/26-27/009",
+      "Invoice Date: 01-Dec-2026",
+      "Acceptance Date: 02-Dec-2026",
+      "Grand Total Rs. 55,460.00",
+      "Payment Terms: Net 13 Days (PO FWE/PO/411)"
+    ],
+    "file": "demo-09-rcl-009.png"
+  },
+  {
+    "id": "demo-inv-010",
+    "buyerId": "demo-b07",
+    "buyer": "GreenRoute Logistics Equipment",
+    "number": "RCL/26-27/010",
+    "invoiceDate": "2026-10-01",
+    "delivery": "2026-10-01",
+    "accepted": "2026-10-02",
+    "principalPaise": 8024000,
+    "terms": "Payment Terms: Net 36 Days (PO GLE/PO/090)",
+    "days": 36,
+    "quotes": [
+      "Invoice No.: RCL/26-27/010",
+      "Invoice Date: 01-Oct-2026",
+      "Acceptance Date: 02-Oct-2026",
+      "Grand Total Rs. 80,240.00",
+      "Payment Terms: Net 36 Days (PO GLE/PO/090)"
+    ],
+    "file": "demo-10-rcl-010.png"
+  },
+  {
+    "id": "demo-inv-011",
+    "buyerId": "demo-b08",
+    "buyer": "Horizon Retail Systems",
+    "number": "RCL/26-27/011",
+    "invoiceDate": "2026-09-01",
+    "delivery": "2026-09-01",
+    "accepted": "2026-09-02",
+    "principalPaise": 14750000,
+    "terms": "Payment Terms: Net 30 Days (PO HRS/PO/512)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/011",
+      "Invoice Date: 01-Sep-2026",
+      "Acceptance Date: 02-Sep-2026",
+      "Grand Total Rs. 147,500.00",
+      "Payment Terms: Net 30 Days (PO HRS/PO/512)"
+    ],
+    "file": "demo-11-rcl-011.png"
+  },
+  {
+    "id": "demo-inv-012",
+    "buyerId": "demo-b03",
+    "buyer": "Crestline Packaging Industries",
+    "number": "RCL/26-27/012",
+    "invoiceDate": "2026-12-05",
+    "delivery": "2026-12-05",
+    "accepted": "2026-12-06",
+    "principalPaise": 2124000,
+    "terms": "Payment Terms: Net 30 Days (PO CPI/PO/102)",
+    "days": 30,
+    "quotes": [
+      "Invoice No.: RCL/26-27/012",
+      "Invoice Date: 05-Dec-2026",
+      "Acceptance Date: 06-Dec-2026",
+      "Grand Total Rs. 21,240.00",
+      "Payment Terms: Net 30 Days (PO CPI/PO/102)"
+    ],
+    "file": "demo-12-rcl-012.png"
+  }
+]

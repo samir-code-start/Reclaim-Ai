@@ -100,6 +100,12 @@ with sync_playwright() as pw:
     p.reload()
     expect(p.get_by_text("Your workspace is empty")).to_be_visible()
     expect(p.get_by_text("Manage access")).to_have_count(0)
+    p.get_by_role("link", name="About & data").click()
+    for text in ["Personal workspace", "Firebase", "Supabase", "Gemini", "Unverified"]:
+        expect(p.locator("main")).to_contain_text(text)
+    expect(p.locator("main .about-notes li")).to_have_count(6)
+    p.get_by_role("link",name="Back to Dashboard").click()
+    p.wait_for_url("**/dashboard")
     p.goto(base+"/")
     p.wait_for_url("**/dashboard",timeout=45000)
     expect(p.locator("#auth-email")).to_have_count(0)

@@ -1,0 +1,178 @@
+Create a 164-second, 16:9 documentary-style product film for Reclaim AI. Deliver 1920 × 1080 at 24 fps. Follow the timecoded shot list. Use the supplied narration exactly, with a warm Indian English delivery. Keep the fictional story and synthetic product example clearly labelled. Use quiet ambient sound.
+
+For workshop footage, use one consistent fictional Indian woman in her early forties, tied-back hair, navy cotton kurta, seated in a practical office overlooking a small metalworking shop. Morning light enters from camera left. Keep the same desk, black phone, cream folder and short steel offcut. Natural skin detail, muted warm colour, gentle camera movement, no visible speech. Use the first accepted frame as the character reference for later shots. No readable generated text, brands, watermarks or account details.
+
+For all website shots use the original supplied PNGs as fixed image layers. Only crop, pan, zoom or highlight. Never ask a generative model to redraw the interface, numbers, cursor or words. Use deep green #007445, charcoal #172637 and white. Use large, plain captions in the lower safe area and reposition them when they cover evidence. Keep the synthetic demo label clear at the top. Use straight cuts unless specified. All transitions fit within the listed durations.
+
+01    The order     /     00:00–00:16
+
+VOICEOVER   01-Meera.txt
+I turned down an order today. We had the machines and the people. We couldn’t afford the steel. And one buyer still owed us eighty-two thousand six hundred rupees.
+
+AUDIO
+Meera, restrained and tired. Pause after “today” and before the number. Begin with a distant workshop fan, then a soft metal clink that carries into the phone shot.
+
+SHOTS
+00:00–00:05    AI 01A
+Open on Meera lowering a phone at her desk. Slow push toward her face as she looks at the order. Add “Illustrative owner story” at upper left for five seconds.
+
+00:05–00:10    AI 01B
+Cut on her glance to two workers beside a stationary press. Hold on their waiting hands, away from the machine. Keep the shop quiet.
+
+00:10–00:16    AI 01C
+Cut to an empty steel rack, then pull focus to a single offcut. Add “₹82,600 outstanding” as the amount is spoken. Hold the last frame for a beat.
+
+
+02    The call     /     00:16–00:35
+
+VOICEOVER   02-Meera.txt
+I picked up the phone three times. What if I asked for too much and lost my next order? I’d heard the law protects small suppliers. But when does the clock start? Can I ask for interest? What proof do I need?
+
+AUDIO
+Meera, quietly worried. Let each question land. Use paper rustle and a single chair creak. Drop the room tone slightly before the founder enters.
+
+SHOTS
+00:16–00:22    AI 02A
+Match cut from the offcut to the edge of her phone. Over her shoulder, a thumb stops short of calling. Keep the phone display out of focus.
+
+00:22–00:28    AI 02B
+Cut overhead. Meera places two delivery slips beside a worn ledger and searches for a date with her finger. No legible names or invented paperwork.
+
+00:28–00:35    AI 02C
+Cut to a close profile as she looks from the pages to the phone. Add successive questions at 00:28, 00:31 and 00:33. “When did the clock start?” “Can I ask for interest?” “What proof do I need?”
+
+
+03    The missing help     /     00:35–00:52
+
+VOICEOVER   03-Founder.txt
+Meera runs a workshop. She’s also the person chasing payments, matching receipts and trying to understand the law. We built Reclaim AI for Indian micro and small suppliers like her, so they can walk into that conversation prepared.
+
+AUDIO
+Founder, warm and conversational. Start over the workshop ambience. Fade the fan down as the site appears. Use one subtle click to bridge to the dashboard.
+
+SHOTS
+00:35–00:40    AI 03A
+Widen to show the phone, papers and laptop together. She turns to the laptop. Keep its screen angled away. Introduce the founder over this shot.
+
+00:40–00:46    01-start.png
+Cut to the actual homepage on “We built”. Start wide. Ease toward the headline and Try Demo at left. Add a single cursor click on Try Demo at 00:45.8.
+
+00:46–00:52    02-dashboard.png
+Cut to the dashboard already set to 22 Dec 2026. Highlight the date, then Today’s priorities. Add “Synthetic demo” in a safe corner through 02:29. Portfolio totals cover all buyers.
+
+
+04    One buyer, two invoices     /     00:52–01:10
+
+VOICEOVER   04-Founder.txt
+Let’s open Crestline. The dashboard explains who needs attention and why. Here’s the surprise. Of the eighty-two thousand six hundred rupees open, twenty-one thousand two hundred and forty is still within terms. Only invoice zero zero six is overdue.
+
+AUDIO
+Founder, curious, then precise. Stress “still within terms”. Give the viewer time to read. One soft click for Quick view, then silence under the figures.
+
+SHOTS
+00:52–00:57    02b-rank.png
+Cut to the list. Outline the Crestline Packaging Industries row and its “Why this rank” line. Move the pointer to Quick view and click at 00:56.8.
+
+00:57–01:04    03-preview.png
+Reveal the real right-hand drawer with a short right-to-left wipe. Crop to the buyer and balance card. Hold “₹82,600 open” next to “₹61,360 overdue”.
+
+01:04–01:10    04-evidence.png
+Hard cut to Case summary. Keep both invoices in frame. Outline 012 and ₹21,240 within terms, then 006 and ₹61,360 overdue. Leave the figures still for the final two seconds.
+
+
+05    Make the rules visible     /     01:10–01:31
+
+VOICEOVER   05-Founder.txt
+India’s M S M E D Act gives eligible suppliers protections against late payment. Reclaim shows the acceptance date. Here, written terms are missing. It flags a fifteen-day assumption for this invoice and shows estimated interest separately, so Meera knows what to check with her accountant.
+
+AUDIO
+Founder, measured. Pronounce M S M E D as individual letters. Emphasise “for this invoice”. Keep the sound bed quiet. Cut on the word “accountant”.
+
+SHOTS
+01:10–01:16    04-evidence.png
+Continue on invoice 006. Enlarge its acceptance date and the missing written terms warning. Add “Check the terms before making a claim.”
+
+01:16–01:25    06-review.png
+Cut tightly to the left invoice panel only. Keep the promise history above it out of frame. Trace 21 Nov 2026 → 15-day assumption → 6 Dec 2026. Show ₹504.33 estimated interest separately.
+
+01:25–01:31    04b-calculation.png
+Cut to the review flag and calculation assumptions. Caption “Estimate only. Verify with your accountant.” Keep the warning intact. Never present a tax outcome as certain.
+
+
+06    A promise is not cash     /     01:31–01:49
+
+VOICEOVER   06-Founder.txt
+The buyer replies, “We’ll pay fifty thousand on Friday.” Meera confirms which Friday. Reclaim saves the promise. Look at the overdue amount. It’s still sixty-one thousand three hundred and sixty rupees. No money has arrived.
+
+AUDIO
+Founder reads the buyer quote without a character voice. Sound one muted notification at the start. Pause before “No money has arrived”.
+
+SHOTS
+01:31–01:37    05-promise.png
+Cut to the left side of Buyer replies. Bring up the exact sample text as a caption, “We’ll pay ₹50,000 on Friday.” No bank alert or receipt.
+
+01:37–01:43    05-promise.png
+Pan to the right-side date field. Hold on 25 Dec 2026. Pulse a pointer once over Confirm reply at 01:42.8.
+
+01:43–01:49    06-review.png
+Cut to the verified promise reference, then the included invoice. Hold on “₹61,360 still overdue”. Let the narration finish before the next cut.
+
+
+07    The proof     /     01:49–02:11
+
+VOICEOVER   07-Founder.txt
+Meera reviews a reminder for just that invoice. Then ten thousand rupees actually arrives. She records the receipt. Watch what happens. The old approval is gone. The new draft asks for fifty-one thousand three hundred and sixty rupees. The second invoice stays out.
+
+AUDIO
+Founder, slower on the numbers. Use a click when the receipt is recorded. Leave a short pause after “Watch what happens”. Let the checked and unchecked states tell the story.
+
+SHOTS
+01:49–01:54    06b-approved.png
+Cut to the message on the right. Enlarge the ₹61,360 request and checked review box. Keep the demo notice visible.
+
+01:54–01:59    07-receipt.png
+Cut to Record Full / Partial Payment. Outline invoice 006 and 10000. Show one cursor tap on Record Payment at 01:58.8.
+
+01:59–02:04    07b-recheck.png
+Cut to the refreshed case. Highlight the ₹10,000 receipt and remaining principal. Add “₹61,360 − ₹10,000 = ₹51,360” and hold it steady.
+
+02:04–02:11    08-updated.png
+Match the earlier right-hand message crop. Point to the empty review box, then ₹51,360 and invoice 006 in the regenerated draft. Caption “Fresh review required”.
+
+
+08    Why trust it?     /     02:11–02:29
+
+VOICEOVER   08-Founder.txt
+AI can help read invoices and prepare the wording. A separate calculation engine works out the figures from confirmed records. Meera can check the evidence behind each amount. She chooses whether to send the message by email or WhatsApp.
+
+AUDIO
+Founder, clear and matter-of-fact. Stress “She chooses”. Bring workshop room tone back in over the last half-second. Avoid a sent-message sound.
+
+SHOTS
+02:11–02:17    06-review.png
+Cut to a tight crop of the right panel’s Email and WhatsApp selectors above the amounts. Keep the earlier balance off screen. Add “AI helps with wording”.
+
+02:17–02:23    08-updated.png
+Cut to the receipt and remaining principal on the left. Hold “Code calculates the balance”. Do not invent a live AI response.
+
+02:23–02:29    08-updated.png
+Move to the review checkbox and the preview-only notice. Add “You approve every message”. Leave it unchecked. Fade out the synthetic-demo label with the website.
+
+
+09    The call she can make     /     02:29–02:44
+
+VOICEOVER   09-Meera.txt
+This time, I know which invoice to ask about. I’ve got the proof. I can make that call. Reclaim AI. Get paid what you are owed, with proof.
+
+AUDIO
+Meera, confident but understated. Pause after “I can make that call”. Say the brand line slowly. Fade the workshop sound to silence over the last second.
+
+SHOTS
+02:29–02:34    AI 09A
+Match cut from the empty checkbox to Meera’s hand resting on the phone. Same desk and daylight. Her posture relaxes as she glances at the paperwork.
+
+02:34–02:39    AI 09B
+Cut to the opening camera angle. Meera lifts the phone to her ear and draws a quiet breath. Hold before anyone answers. No celebration or implied recovery.
+
+02:39–02:44    01-start.png
+Use only the original top-left logo and wordmark on a pale background. Add “Get paid what you are owed, with proof.” and “Try Demo”. Hold through 02:44. Use a public URL only if verified.
