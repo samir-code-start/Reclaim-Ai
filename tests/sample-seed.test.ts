@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeAllBuyerCases } from "../src/engine";
 import { buildSampleSeed } from "../src/lib/sample-seed";
+import { createEmptyState, mergeSampleData } from "../src/lib/store";
 
 describe("Judge demo compact invoice pack (raw inputs only)", () => {
   it("contains 8 buyers, 12 invoices, 2 partial payments, and zero pre-computed outputs", () => {
@@ -58,5 +59,20 @@ describe("Judge demo compact invoice pack (raw inputs only)", () => {
     // Deccan: missing acceptance date fallback
     const deccan = byId.get("demo-b04");
     expect(deccan?.recommendation.flags).toContain("MISSING_ACCEPTANCE_PROOF");
+  });
+
+  it("preserves non-sample records whose IDs start with demo-/sample- prefixes (F-28)", () => {
+    const base = createEmptyState(false);
+    base.buyers.push({
+      id: "demo-custom-user",
+      name: "Real Manual Buyer",
+      email: "real@example.invalid",
+      phone: "",
+      provenance: "manual",
+      createdAt: "2026-12-22",
+    });
+    const merged = mergeSampleData(base);
+    expect(merged.buyers.some((b) => b.id === "demo-custom-user")).toBe(true);
+    expect(merged.buyers.length).toBe(9);
   });
 });

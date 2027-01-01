@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRbiRatesHtml } from "../src/lib/rbi-rates";
+import { canForceRefreshRbi, parseRbiRatesHtml } from "../src/lib/rbi-rates";
 
 describe("RBI live Bank Rate parser", () => {
   it("parses official RBI Current Rates HTML rows accurately", () => {
@@ -29,6 +29,12 @@ describe("RBI live Bank Rate parser", () => {
 
   it("returns null when Bank Rate row is missing", () => {
     expect(parseRbiRatesHtml("<html><body>No rates here</body></html>")).toBeNull();
+  });
+
+  it("enforces cooldown before allowing ?force=1 upstream scrapes (F-24)", () => {
+    expect(canForceRefreshRbi(0, 100_000)).toBe(true);
+    expect(canForceRefreshRbi(100_000, 130_000)).toBe(false);
+    expect(canForceRefreshRbi(100_000, 160_001)).toBe(true);
   });
 });
 
