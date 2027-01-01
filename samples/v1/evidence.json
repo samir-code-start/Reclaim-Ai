@@ -1,0 +1,51 @@
+[
+  {
+    "id": "PARTIAL-DEMO-001",
+    "invoice": "RCL/26-27/001",
+    "date": "2026-12-10",
+    "amountPaise": 2000000,
+    "record": "Amount received: INR 20,000.00. Reference: PARTIAL-DEMO-001. Supplier ledger entry."
+  },
+  {
+    "id": "PARTIAL-DEMO-004",
+    "invoice": "RCL/26-27/004",
+    "date": "2026-12-05",
+    "amountPaise": 3000000,
+    "record": "Amount received: INR 30,000.00. Reference: PARTIAL-DEMO-004. Supplier ledger entry."
+  },
+  {
+    "id": "FULL-01",
+    "invoice": "PAID-01",
+    "date": "2026-11-01",
+    "amountPaise": 1800000,
+    "record": "Amount received: INR 18,000.00. Reference: FULL-01. Supplier ledger entry."
+  },
+  {
+    "id": "AFTER-REVIEW",
+    "invoice": "INVABC",
+    "date": "2026-12-22",
+    "amountPaise": 500000,
+    "record": "Amount received: INR 5,000.00. Reference: AFTER-REVIEW. Supplier ledger entry."
+  },
+  {
+    "id": "GRN-006",
+    "invoice": "RCL/26-27/006",
+    "date": "2026-11-21",
+    "amountPaise": null,
+    "record": "Conveyor guide rails accepted on 21 Nov 2026. Quantity received: 10."
+  },
+  {
+    "id": "PO-012",
+    "invoice": "RCL/26-27/012",
+    "date": "2026-12-01",
+    "amountPaise": null,
+    "record": "CPI/PO/102. Roller bearing kits. Written credit period: 30 days from acceptance."
+  },
+  {
+    "id": "GRN-ALT",
+    "invoice": "CONFLICT-01",
+    "date": "2026-11-14",
+    "amountPaise": null,
+    "record": "Goods accepted on 14 Nov 2026. Original receiving sheet retained."
+  }
+]
